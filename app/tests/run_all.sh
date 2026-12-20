@@ -3,6 +3,8 @@
 set -e
 cd "$(dirname "$0")/../.."
 app/tests/run_model_tests.sh
+if [ -d app/public/scans/aeropath-7 ]; then app/tests/run_scan_tests.sh; fi
 /usr/bin/python3 app/tests/test_server.py
 node --test app/tests/*.test.mjs
 ~/.venvs/office/bin/python app/tests/test_browser.py "$@"
+if [ -d app/public/scans/aeropath-7 ]; then ~/.venvs/office/bin/python app/tests/test_ct_browser.py "$@"; fi

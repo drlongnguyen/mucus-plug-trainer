@@ -20,8 +20,8 @@ export function pickNext(history, { mode, scope, last = null, rand = Math.random
   return pool.at(-1).id;
 }
 
-export function makeAnswer({ mode, seg, given, scope }) {
-  return { id: crypto.randomUUID(), t: new Date().toISOString(), mode, seg, given, correct: seg === given, scope };
+export function makeAnswer({ mode, seg, given, scope, scan }) {
+  return { id: crypto.randomUUID(), t: new Date().toISOString(), mode, seg, given, correct: seg === given, scope, ...(scan && { scan }) };
 }
 
 /** Needs practice now: the latest answer was wrong, or at least 2 of the last 5 were. */
@@ -30,7 +30,9 @@ function isWeak(history, mode, id) {
   return recent.length > 0 && (!recent.at(-1).correct || recent.filter(a => !a.correct).length >= 2);
 }
 
-export function stats(history) {
+/** Stage 1 results; answers given on CT are counted separately in ctquiz.js. */
+export function stats(all) {
+  const history = all.filter(a => a.mode === 'name' || a.mode === 'find');
   const perSegment = Object.fromEntries(SEGMENTS.map(s =>
     [s.id, { name: { n: 0, correct: 0, weak: isWeak(history, 'name', s.id) }, find: { n: 0, correct: 0, weak: isWeak(history, 'find', s.id) } }]));
   for (const a of history) {

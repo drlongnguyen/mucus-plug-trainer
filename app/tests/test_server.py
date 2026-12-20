@@ -1,4 +1,6 @@
 import json
+import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -6,6 +8,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SERVER = Path(__file__).resolve().parents[1] / "server.py"
@@ -91,6 +94,13 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.post({"a": 1})[0], 400)
         self.assertFalse(self.file.exists())
 
+    def test_ct_answers_name_their_scan(self):
+        ct = answer("c1", mode="ct-find", scan="aeropath-4")
+        self.assertEqual(self.post([ct, answer("a1")])[0], 200)
+        self.assertEqual(self.get("/api/answers")["answers"][0]["scan"], "aeropath-4")
+        for bad in (answer(mode="ct-find"), answer(scan="aeropath-4"), answer(mode="ct-name", scan="../x"), answer(mode="ct-name", scan=3)):
+            self.assertEqual(self.post([bad])[0], 400, bad)
+
     def test_other_websites_cannot_write_answers(self):
         self.assertEqual(self.post([answer()], ctype="text/plain")[0], 415)
         self.assertEqual(self.post([answer()], host="evil.example")[0], 403)
@@ -98,6 +108,16 @@ class ServerTest(unittest.TestCase):
     def test_files_outside_public_are_not_served(self):
         self.assertEqual(self.req("/../server.py")[0], 404)
         self.assertEqual(self.req("/%2e%2e/server.py")[0], 404)
+
+    def test_many_files_can_be_asked_for_at_once(self):
+        """40 requests arrive while the server is busy for a moment; none may be dropped."""
+        os.kill(self.p.pid, signal.SIGSTOP)
+        with ThreadPoolExecutor(40) as pool:
+            waiting = [pool.submit(self.get, "/api/health") for _ in range(40)]
+            time.sleep(0.5)
+            os.kill(self.p.pid, signal.SIGCONT)
+            failed = [type(w.exception()).__name__ for w in waiting if w.exception()]
+        self.assertEqual(failed, [])
 
     def test_second_start_finds_the_running_app(self):
         p = self.start()

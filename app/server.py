@@ -6,6 +6,7 @@ Python standard library only. One answer per line in progress/answers.jsonl.
 import argparse
 import json
 import os
+import re
 import threading
 import urllib.request
 import webbrowser
@@ -21,10 +22,12 @@ MAX_BODY = 5_000_000
 
 
 def valid(a):
-    return (isinstance(a, dict) and set(a) == set(FIELDS)
+    on_ct = isinstance(a, dict) and a.get("mode") in ("ct-name", "ct-find")
+    return (isinstance(a, dict) and set(a) == set(FIELDS) | ({"scan"} if on_ct else set())
+            and (not on_ct or (isinstance(a["scan"], str) and bool(re.fullmatch(r"[a-z0-9-]{1,40}", a["scan"]))))
             and isinstance(a["id"], str) and 0 < len(a["id"]) <= 80
             and isinstance(a["t"], str) and 0 < len(a["t"]) <= 40
-            and a["mode"] in ("name", "find") and a["scope"] in ("all", "right", "left")
+            and (on_ct or a["mode"] in ("name", "find")) and a["scope"] in ("all", "right", "left")
             and isinstance(a["seg"], str) and a["seg"] in SEGMENTS
             and isinstance(a["given"], str) and a["given"] in SEGMENTS
             and isinstance(a["correct"], bool))
@@ -135,6 +138,10 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # the page asks for many files at once; the default of 5 drops some
+
+
 def is_running(port):
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -157,7 +164,7 @@ def main():
             print(f"Mucus Plug Trainer is already running at {url}", flush=True)
             break
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, history=History(a.progress)))
+            server = Server(("127.0.0.1", port), partial(Handler, history=History(a.progress)))
             break
         except OSError:  # another program uses this port
             continue

@@ -1,0 +1,164 @@
+"""Turn an open CT with an airway outline into the small files the app reads.
+
+Usage: build_scan.py <ct.nii.gz> <airways.nii.gz> <lungs.nii.gz> <names.json> <out folder>
+Needs numpy, scipy, scikit-image, nibabel, networkx. AeroPath files: https://doi.org/10.5281/zenodo.10069289
+
+names.json says which branch carries which name. A name covers its branch and everything beyond it,
+until another name starts. "at" is a point on that branch, in mm from the carina (+R, +A, +S).
+A trunk may be named at more than one branch. "check" stays null until an experienced reader has looked at
+the names; then it is {"by", "date", "confirmed": [segments the reader called right]}. Segments that are
+not in "confirmed" are never taught or scored.
+Output voxels run x to the patient's left, y to the back, z to the head.
+"""
+import gzip
+import json
+import sys
+from pathlib import Path
+
+import networkx as nx
+import nibabel as nib
+import numpy as np
+from scipy import ndimage
+from scipy.spatial import cKDTree
+
+from airway_tree import branches, build_tree, load_mask
+
+SEGMENTS = [f"RB{i}" for i in range(1, 11)] + ["LB1+2", "LB3", "LB4", "LB5", "LB6", "LB7+8", "LB9", "LB10"]
+TRUNKS = {"trachea": "Trachea", "right_main": "Right main bronchus", "right_upper": "Right upper lobe bronchus",
+          "intermedius": "Bronchus intermedius", "middle": "Middle lobe bronchus", "right_lower": "Right lower lobe bronchus",
+          "right_basal": "Right basal trunk", "left_main": "Left main bronchus", "left_upper": "Left upper lobe bronchus",
+          "upper_division": "Upper division bronchus", "lingular": "Lingular bronchus",
+          "left_lower": "Left lower lobe bronchus", "left_basal": "Left basal trunk"}
+UNNAMED = 200
+SLICE, MARGIN = 0.75, 12.0  # mm
+
+
+def smooth(p, n=5):
+    """Moving average along a centreline; the ends stay put."""
+    if len(p) < 3:
+        return p
+    out = p.copy()
+    for i in range(1, len(p) - 1):
+        k = min(n, i, len(p) - 1 - i)
+        out[i] = p[i - k:i + k + 1].mean(0)
+    return out
+
+
+def main(ct_file, airway_file, lung_file, names_file, out):
+    names = json.loads(Path(names_file).read_text())
+    mask, img = load_mask(airway_file)
+    tree, root, pos, radius = build_tree(mask, img)
+    parts = branches(tree, root)
+    carina = np.array(names["carina"])
+
+    # ---- give every branch a name
+    nodes = np.array([n for b in parts for n in b["nodes"]])
+    owner = np.array([b["id"] for b in parts for _ in b["nodes"]])
+    finder = cKDTree(pos[nodes])
+    start = {}
+    for b in names["branches"]:
+        gap, i = finder.query(carina + b["at"])
+        assert gap < 0.2, f"{b['name']}: no airway at that point"
+        assert owner[i] not in start, f"{b['name']}: branch named twice"
+        start[owner[i]] = b["name"] or "unnamed"
+    given = [x for x in start.values() if x != "unnamed"]
+    assert set(given) == set(SEGMENTS + [t for t in TRUNKS if t != "trachea"])
+    assert all(given.count(s) == 1 for s in SEGMENTS), "a segment is named twice"
+    check = names["check"]
+    assert check is None or (check["by"] and check["date"] and set(check["confirmed"]) <= set(SEGMENTS))
+    code = {**{s: i + 1 for i, s in enumerate(SEGMENTS)}, **{t: 100 + i for i, t in enumerate(TRUNKS)}, "unnamed": UNNAMED}
+    name = {}
+    for b in parts:  # parents come before children
+        name[b["id"]] = start.get(b["id"], "trachea" if b["parent"] is None else name[b["parent"]])
+
+    # ---- output grid
+    size = np.array(img.header.get_zooms()[:3], float)
+    lungs = np.asarray(nib.as_closest_canonical(nib.load(lung_file)).dataobj) > 0
+    box = ndimage.find_objects(lungs.astype(np.uint8))[0]
+    pad = np.ceil(MARGIN / size).astype(int)
+    lo = np.maximum([s.start for s in box] - pad, 0)
+    hi = np.minimum([s.stop for s in box] + pad, lungs.shape)
+    tops = np.argwhere(mask.any((0, 1)))
+    hi[2] = min(max(hi[2], tops.max() + 1), lungs.shape[2])
+    ct = nib.as_closest_canonical(nib.load(ct_file))
+    assert np.allclose(ct.affine, img.affine, atol=1e-2), "CT and airway outline do not line up"
+    levels = np.arange(0, hi[2] - lo[2] - 1, SLICE / size[2])
+    src = np.asarray(ct.dataobj[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], dtype=np.float32)
+    below, part = levels.astype(int), (levels % 1).astype(np.float32)
+    vol = np.empty((src.shape[0], src.shape[1], len(levels)), np.uint8)
+    for k, (z, f) in enumerate(zip(below, part)):
+        hu = src[:, :, z] * (1 - f) + src[:, :, min(z + 1, src.shape[2] - 1)] * f
+        vol[:, :, k] = np.clip(np.rint((hu + 1050) / 10), 0, 255)
+    del src
+
+    inner = mask[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]][:, :, np.rint(levels).astype(int)]
+    vox = np.argwhere(inner)
+    mm = nib.affines.apply_affine(img.affine, np.column_stack([vox[:, 0] + lo[0], vox[:, 1] + lo[1], lo[2] + np.rint(levels)[vox[:, 2]]]))
+    air = np.zeros(vol.shape, np.uint8)
+    air[tuple(vox.T)] = np.array([code[name[o]] for o in owner])[finder.query(mm)[1]]
+    vol, air = vol[::-1, ::-1], air[::-1, ::-1]  # x to the left, y to the back
+
+    to_voxel = np.linalg.inv(img.affine)
+
+    def grid(p):
+        q = nib.affines.apply_affine(to_voxel, np.atleast_2d(p))
+        return np.column_stack([hi[0] - 1 - q[:, 0], hi[1] - 1 - q[:, 1], (q[:, 2] - lo[2]) * size[2] / SLICE])
+
+    # ---- path, steps and quiz points for each segment
+    up = dict(nx.bfs_predecessors(tree, root))
+    along = nx.single_source_dijkstra_path_length(tree, root, weight="w")
+    node_name = {n: name[b["id"]] for b in parts for n in b["nodes"]}
+    centre = int(nodes[np.argmin(np.linalg.norm(pos[nodes] - carina, axis=1))])
+    first = {v: parts[k]["nodes"][0] for k, v in start.items() if v in SEGMENTS}
+    top = centre  # where every path starts: in the trachea, 25 mm above the carina
+    while along[centre] - along[top] < 25 and top in up:
+        top = up[top]
+    segments = []
+    for s in SEGMENTS:
+        own = [n for n in node_name if node_name[n] == s]
+        origin = first[s]
+        deep = {n: along[n] - along[origin] for n in own}
+        # the widest way on: the end point about 25 mm in with the largest airway
+        end = max(own, key=lambda n: min(deep[n], 25) + 4 * radius[n] * (deep[n] > 8))
+        line = [end]
+        while line[-1] != top:
+            line.append(up[line[-1]])
+        line = line[::-1]
+        labels = [node_name[n] for n in line]
+        p = smooth(pos[line])
+
+        def angle(i):
+            a, b = p[max(i - 4, 0)], p[min(i + 4, len(p) - 1)]
+            return round(float(np.degrees(np.arccos(abs(b[2] - a[2]) / np.linalg.norm(b - a)))))  # 0 = straight through the slice
+
+        steps = [dict(i=2, name="trachea", angle=angle(2))]
+        for t in dict.fromkeys(labels):
+            at = [i for i, x in enumerate(labels) if x == t]
+            if t in TRUNKS and t != "trachea" and len(at) >= 3:
+                steps.append(dict(i=at[len(at) // 2], name=t, angle=angle(at[len(at) // 2])))
+        own_at = [i for i, x in enumerate(labels) if x == s]
+        steps += [dict(i=i, name=s, angle=angle(i)) for i in (own_at[min(4, len(own_at) // 2)], own_at[-1])]
+
+        points = []
+        for n in sorted(own, key=lambda n: deep[n]):
+            if deep[n] >= 4 and radius[n] >= 0.9 and all(np.linalg.norm(pos[n] - pos[m]) > 6 for m in points):
+                points.append(n)
+        points = [points[i] for i in np.unique(np.linspace(0, len(points) - 1, min(len(points), 12)).astype(int))]
+        segments.append(dict(id=s, unsure=s in names["unsure"], path=np.round(grid(p), 1).tolist(), steps=steps,
+                             points=np.rint(grid(pos[points])).astype(int).tolist(),
+                             depth=[round(float(deep[n])) for n in points]))
+
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    for f, a in (("volume.gz", vol), ("airways.gz", air)):
+        (out / f).write_bytes(gzip.compress(a.transpose(2, 1, 0).tobytes(), 9, mtime=0))
+    meta = dict(id=names["id"], title=names["title"], role=names["role"], source=names["source"], check=names["check"],
+                size=list(vol.shape), spacing=[round(float(size[0]), 4), round(float(size[1]), 4), SLICE],
+                carina=np.round(grid(carina)[0], 1).tolist(),
+                trunks=[dict(id=t, code=code[t], label=v) for t, v in TRUNKS.items()], segments=segments)
+    (out / "meta.json").write_text(json.dumps(meta, separators=(",", ":")))
+    print(names["id"], vol.shape, {f.name: f"{f.stat().st_size / 1e6:.1f} MB" for f in out.iterdir()})
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:6])

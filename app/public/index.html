@@ -12,10 +12,10 @@
 <body data-tab="explore">
 <header>
   <h1>Mucus Plug Trainer</h1>
-  <span class="stage">Stage 1: the map</span>
   <nav role="tablist" aria-label="Screens">
     <button role="tab" data-tab="explore" aria-selected="true">Explore</button>
     <button role="tab" data-tab="quiz" aria-selected="false">Quiz</button>
+    <button role="tab" data-tab="ct" aria-selected="false">CT</button>
     <button role="tab" data-tab="progress" aria-selected="false">Progress</button>
   </nav>
 </header>
@@ -51,6 +51,34 @@
       <div id="answers"></div>
     </div>
   </aside>
+  <section id="ct" hidden aria-label="CT">
+    <div id="panes"></div>
+    <div id="ctside">
+      <fieldset><legend>Scan</legend>
+        <label><input type="radio" name="scan" value="tour" checked> Tour scan</label>
+        <label><input type="radio" name="scan" value="test"> Test scan</label>
+      </fieldset>
+      <p id="ctmessage" role="status"></p>
+      <div id="ctbody" hidden>
+        <fieldset><legend>What to do</legend>
+          <label><input type="radio" name="ctmode" value="scroll" checked> Scroll</label>
+          <label><input type="radio" name="ctmode" value="tour"> Tour</label>
+          <label><input type="radio" name="ctmode" value="find"> Find</label>
+          <label><input type="radio" name="ctmode" value="name"> Name</label>
+          <label><input type="radio" name="ctmode" value="check"> Check names</label>
+        </fieldset>
+        <fieldset><legend>Picture</legend>
+          <label><input type="radio" name="window" value="lung" checked> Lung</label>
+          <label><input type="radio" name="window" value="mediastinum"> Soft tissue</label>
+          <label><input type="checkbox" id="outline"> Show airways</label>
+        </fieldset>
+        <div class="row"><button id="ctin">Zoom in</button><button id="ctout">Zoom out</button><button id="ctreset">Reset view</button></div>
+        <div id="ctpanel"></div>
+        <div id="ctlist"></div>
+        <p id="ctsource" class="check"></p>
+      </div>
+    </div>
+  </section>
   <section id="progress" hidden></section>
 </main>
 <footer>3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. For learning only, not for clinical use.</footer>
