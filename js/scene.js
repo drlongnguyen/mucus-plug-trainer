@@ -57,8 +57,12 @@ export async function createScene(box, { onPick, onHover }) {
   async function loadLungs() {
     const { model, meshes } = await load('data/lungs.glb', glass);
     scene.add(model);
-    meshes.forEach(m => { m.visible = false; });
-    return { name: 'lungs', regions: meshes, targets: [...meshes, ...tree.meshes.filter(m => !m.userData.id)],
+    // Drawn first and without colour: they hide every lung surface behind the nearest one, so colours do not mix.
+    // The bronchi are solid and already drawn, so they stay visible.
+    const nearest = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.FrontSide });
+    const covers = meshes.map(m => { const c = new THREE.Mesh(m.geometry, nearest); c.applyMatrix4(m.matrixWorld); c.renderOrder = 0; scene.add(c); return c; });
+    [...meshes, ...covers].forEach(m => { m.visible = false; });
+    return { name: 'lungs', regions: meshes, covers, targets: [...meshes, ...tree.meshes.filter(m => !m.userData.id)],
       centre: Object.fromEntries(meshes.map(m => [m.userData.id, middleOf(m)])), ...frame([...meshes, ...tree.meshes]) };
   }
   let now = shapes.bronchi, wanted = 'bronchi';
@@ -156,7 +160,10 @@ export async function createScene(box, { onPick, onHover }) {
   canvas.addEventListener('pointerleave', () => onHover(null));
 
   /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest. */
-  function show({ colours, marks = [], fade = false }) {
+  let last = null;
+  function show(next = last) {
+    last = next;
+    const { colours, marks = [], fade = false } = next;
     const marked = new Map(marks.map(m => [m.id, m])), lungs = now.name === 'lungs';
     for (const t of tree.meshes) {
       const id = t.userData.id, s = id && byNode.get(nodeId(id)), strong = marked.get(id);
@@ -168,12 +175,20 @@ export async function createScene(box, { onPick, onHover }) {
     for (const m of now.regions) { // all see-through; the chosen one stands out, the others go dark
       const strong = marked.has(m.userData.id);
       m.material.color.set(fade && !strong ? '#39424a' : SEGMENT_COLOURS[m.userData.id]);
-      m.material.opacity = !fade ? 0.2 : strong ? 0.42 : 0.05;
+      m.material.opacity = fade && !strong ? 0.05 : solid;
       m.renderOrder = strong ? 2 : 1;
     }
+    for (const c of shapes.lungs?.covers ?? []) c.visible = lungs && !fade;
     labels = labels.filter(l => l.el.classList.contains('side') || (l.el.remove(), false));
     for (const m of marks) if (m.text) addLabel(m.text, now.centre[m.id], 'mark').el.style.borderColor = m.colour;
     draw();
+  }
+
+  /** 0 = solid lungs, 100 = almost invisible. */
+  let solid = 0.6;
+  function setSeeThrough(percent) {
+    solid = 1 - 0.92 * percent / 100;
+    if (last) show();
   }
 
   async function setShape(name) {
@@ -188,7 +203,7 @@ export async function createScene(box, { onPick, onHover }) {
 
   resize();
   setView('front');
-  return { show, setView, setShape, get shape() { return now.name; } };
+  return { show, setView, setShape, setSeeThrough, get shape() { return now.name; } };
 }
 
 function farthestPoint(mesh, from) {
@@ -209,7 +224,7 @@ function glass() {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEdgeNormal;\nvarying vec3 vEdgeView;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvEdgeNormal = normalize(normalMatrix * normal);\nvEdgeView = normalize(-mvPosition.xyz);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEdgeNormal;\nvarying vec3 vEdgeView;')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = min(1.0, opacity * (1.0 + 3.0 * pow(1.0 - abs(dot(normalize(vEdgeNormal), normalize(vEdgeView))), 2.5)));');
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = min(1.0, opacity * (1.0 + 1.2 * pow(1.0 - abs(dot(normalize(vEdgeNormal), normalize(vEdgeView))), 2.5)));');
   };
   return m;
 }

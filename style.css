@@ -20,6 +20,8 @@ main { flex: 1; min-height: 0; display: flex; }
 .views { position: absolute; z-index: 2; left: 14px; top: 12px; display: flex; gap: 4px; }
 .views button { background: var(--panel); }
 #shape { position: absolute; z-index: 2; right: 14px; top: 12px; margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 12px; }
+#seethrough { display: flex; align-items: center; gap: 8px; }
+#seethrough input { width: 110px; accent-color: var(--accent); }
 #shape legend { position: absolute; clip-path: inset(50%); }
 #shapenote { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 10px; color: var(--soft); font-size: 13px; pointer-events: none; }
 #shapeproblem { position: absolute; z-index: 2; right: 14px; top: 54px; background: var(--panel); border-radius: 5px; padding: 4px 12px; }
@@ -107,6 +109,8 @@ footer { padding: 6px 18px; border-top: 1px solid var(--line); color: var(--soft
   body { height: auto; min-height: 100vh; }
   main { flex-direction: column; }
   #view { flex: none; height: 52vh; min-height: 400px; }
+  #shape { top: 58px; left: 14px; right: auto; }
+  #shapeproblem { top: 100px; left: 14px; right: auto; }
   aside { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   #ct { flex-direction: column; }
   #panes { flex: none; grid-template: 48vh 24vh / 1fr 1fr; }

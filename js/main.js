@@ -155,7 +155,7 @@ async function setShape() {
     $('input[name=shape][value=bronchi]').checked = true;
     return;
   }
-  $('#shapenote').hidden = view.shape !== 'lungs';
+  $('#shapenote').hidden = $('#seethrough').hidden = view.shape !== 'lungs';
   $('#view').dataset.shape = $('#explore').dataset.shape = view.shape;
   paint();
 }
@@ -208,7 +208,8 @@ async function start() {
   for (const b of document.querySelectorAll('[role=tab]')) b.onclick = () => showTab(b.dataset.tab);
   for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => view?.setView(b.dataset.view);
   for (const i of document.querySelectorAll('#quiz input')) i.onchange = ask;
-  for (const i of document.querySelectorAll('#shape input')) i.onchange = setShape;
+  for (const i of document.querySelectorAll('#shape input[name=shape]')) i.onchange = setShape;
+  $('#seethrough input').oninput = e => view?.setSeeThrough(Number(e.target.value));
   $('#next').onclick = ask;
   if (online) $('footer').append(' Your quiz answers are saved only in this browser.');
   segmentButtons($('#list'), 'all', id => select(id === selected ? null : id));
@@ -217,6 +218,7 @@ async function start() {
     await store.load();
     view = await createScene($('#view'), { onPick, onHover });
     $('#loading').remove();
+    view.setSeeThrough(Number($('#seethrough input').value));
     await setShape();
     document.body.dataset.ready = 'true';
   } catch (e) {
