@@ -1,4 +1,5 @@
 """Drives the real app in Chrome. Run: ~/.venvs/office/bin/python app/tests/test_browser.py [--shots DIR]"""
+import colorsys
 import io
 import json
 import time
@@ -152,6 +153,55 @@ class BrowserTest(Browser):
         self.shot("12-lungs-seethrough")
         self.assertNotIn("not confirmed", self.page.locator("#view").inner_text())
         self.assertIn("Simulated lungs", self.page.locator("#shapenote").inner_text())
+
+    def match(self):
+        """Share of points on the lungs whose colour is nearest to the colour of the segment under the pointer."""
+        colours = self.page.evaluate("import('./js/colours.js').then(m => m.SEGMENT_COLOURS)")
+        hsv = lambda c: colorsys.rgb_to_hsv(*(v / 255 for v in c))
+        want = {k: hsv([int(v[i:i + 2], 16) for i in (1, 3, 5)]) for k, v in colours.items()}
+        self.page.mouse.move(5, 5)
+        self.page.wait_for_timeout(250)
+        box = self.page.locator("#view canvas").bounding_box()
+        im = Image.open(io.BytesIO(self.page.screenshot())).convert("RGB")
+        tip, good, n = self.page.locator("#tip"), 0, 0
+        for iy in range(26, 84, 4):
+            for ix in range(20, 80, 3):
+                x, y = box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100
+                self.page.mouse.move(x, y)
+                s = tip.inner_text().split(" ")[0].replace("S", "B") if tip.is_visible() else ""
+                if s in want:
+                    h, sat, _ = hsv(im.getpixel((round(x), round(y))))
+                    near = min(want, key=lambda k: min(abs(h - want[k][0]), 1 - abs(h - want[k][0])) + 0.25 * abs(sat - want[k][1]))
+                    good, n = good + (colours[near] == colours[s]), n + 1
+        self.assertGreater(n, 80)
+        return good / n
+
+    def test_each_segment_shows_its_own_colour(self):
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        for side in ("Front", "Back", "Right", "Left"):
+            self.page.get_by_role("button", name=side, exact=True).click()
+            self.assertGreater(self.match(), 0.7, side)
+
+    def test_the_lung_controls_do_not_cover_each_other_on_a_phone(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        self.shot("13-lungs-phone")
+        a, b = (self.page.locator(s).bounding_box() for s in (".views", "#shape"))
+        self.assertFalse(a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"] and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"])
+        self.assertLessEqual(b["x"] + b["width"], 390)
+
+    def test_transparency_can_be_changed(self):
+        slider = self.page.get_by_label("See-through")
+        self.assertFalse(slider.is_visible())
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        slider.fill("0")
+        solid = self.pixels()[1]
+        slider.fill("100")
+        self.assertLess(self.pixels()[1], solid * 0.7)
+        self.assertEqual(self.errors, [])
 
     def test_picking_a_segment_darkens_the_others(self):
         self.page.get_by_role("radio", name="Lungs").check()
