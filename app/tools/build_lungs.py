@@ -1,11 +1,15 @@
-"""Build app/public/data/lungs.glb: the 18 lung segments and their bronchi from a prepared CT scan.
+"""Build app/public/data/lungs.glb: 18 lung segments that fit the bronchial tree in model.glb.
 
-Usage: build_lungs.py <scan folder made by build_scan.py> <out.glb>
-Needs numpy, scipy, scikit-image, trimesh, fast-simplification.
-Axes as in model.glb: +X patient's left, +Y up, +Z front; millimetres from the carina.
+Usage: build_lungs.py <BodyParts3D folder, as for build_model.py> <out.glb>
+Needs numpy, scipy, scikit-image, scikit-learn, trimesh, fast-simplification.
+Data: BodyParts3D, (c) The Database Center for Life Science, CC Attribution 4.0 International.
+
+BodyParts3D has no lung surface, so the lungs are CONSTRUCTED from the same body: the space inside the
+ribs, above the diaphragm, outside the heart, great vessels, spine, trachea and oesophagus.
+Fissures are smooth surfaces that best separate the bronchi and arteries of two lobes. Inside a lobe, each
+point goes to the segment whose bronchi or arteries are nearest, guided by the arrangement shown in anatomical
+atlases where the model has too few branches to decide. Everything here is an illustration.
 """
-import gzip
-import json
 import sys
 from pathlib import Path
 
@@ -13,49 +17,233 @@ import fast_simplification
 import numpy as np
 import trimesh
 from scipy import ndimage
+from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
+from build_model import SEGMENTS, TRUNKS, read_obj
 
-def surface(mask, spacing, carina, blur, level, faces, step=1):
-    """A smooth closed surface around a mask, with about `faces` triangles."""
-    box = ndimage.find_objects(mask.astype(np.uint8))[0]
-    start = np.array([b.start for b in box])
-    m = np.pad(mask[box][::step, ::step, ::step].astype(np.float32), 4)
-    v, f, _, _ = marching_cubes(ndimage.gaussian_filter(m, blur), level)
-    v = ((v - 4) * step + start - carina) * spacing
-    mesh = trimesh.Trimesh(np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), f, process=True)
-    if len(mesh.faces) > faces:
-        v, f = fast_simplification.simplify(mesh.vertices.astype(np.float32), mesh.faces, target_count=faces)
-        mesh = trimesh.Trimesh(v, f, process=True)
-    mesh.fix_normals()
-    return mesh
+WHOLE = {"RB1": ["FMA7338"], "RB2": ["FMA7339"], "RB3": ["FMA7359"], "RB4": ["FMA7361"], "RB5": ["FMA7360"],
+         "RB6": ["FMA7366"], "RB7": ["FMA7365"], "RB8": ["FMA7364"], "RB9": ["FMA7363"], "RB10": ["FMA7362"],
+         "LB1_2": ["FMA7385", "FMA7386"], "LB3": ["FMA7373"], "LB4": ["FMA7374"], "LB5": ["FMA7375"],
+         "LB6": ["FMA7376"], "LB7_8": ["FMA7377", "FMA7378"], "LB9": ["FMA7379"], "LB10": ["FMA7380"]}
+LOBES = {"RUL": ("RB1", "RB2", "RB3"), "RML": ("RB4", "RB5"), "RLL": ("RB6", "RB7", "RB8", "RB9", "RB10"),
+         "LUL": ("LB1_2", "LB3", "LB4", "LB5"), "LLL": ("LB6", "LB7_8", "LB9", "LB10")}
+CAGE = ["rib cage", "sternum", "thoracic vertebral column"]
+MIDDLE = ["heart", "aorta", "esophagus", "trachea", "superior vena cava", "pulmonary trunk", "thoracic vertebral column"]
+# Below S6 the basal segments stand around the basal trunk, seen from below: degrees from the inner side (0)
+# through the front (90), the outer side (180) and the back (270).
+SECTORS = {"RB7": (-35, 48), "RB8": (48, 150), "RB9": (150, 225), "RB10": (225, 325),
+           "LB7_8": (-25, 138), "LB9": (138, 220), "LB10": (220, 335)}
+GAIN = {"LB4": 16.0, "RB7": 10.0, "RB8": 8.0}  # mm: segments with few branches in the model reach this much further
+VOXEL = 2.0  # mm
+WALL = 1.0   # mm between the ribs and the lung
+AROUND = 9.0   # mm of lung beyond the ends of the branches
 
 
 def main(folder, out):
     folder = Path(folder)
-    meta = json.loads((folder / "meta.json").read_text())
-    read = lambda f: np.frombuffer(gzip.decompress((folder / f).read_bytes()), np.uint8).reshape(meta["size"][::-1]).transpose(2, 1, 0)
-    seg, air = read("segments.gz"), read("airways.gz")
-    spacing, carina = np.array(meta["spacing"]), np.array(meta["carina"])
+    files = {p.stem: p for p in folder.rglob("*.obj")}
+    by_id, by_name = {}, {}
+    for line in next(folder.rglob("*element_parts.txt")).read_text(encoding="utf8").splitlines()[1:]:
+        cid, name, element = line.split("\t")
+        by_id.setdefault(cid, []).append(element)
+        by_name.setdefault(name, []).append(element)
+    np.random.seed(0)
+    trachea = read_obj(files[TRUNKS["trunk_trachea"]]).vertices
+    carina = trachea[trachea[:, 2] < trachea[:, 2].min() + 3].mean(0)
+
+    def cloud(elements, gap=1.5):
+        """Points all over the surfaces, about `gap` mm apart, relative to the carina (x left, y back, z up)."""
+        out = []
+        for e in elements:
+            m = read_obj(files[e])
+            out += [m.sample(int(m.area / gap ** 2) + 20), m.vertices]
+        return np.vstack(out) - carina
+
+    def vein(e):
+        return "vein" in files[e].read_text(encoding="utf8")[:900].lower()
+
+    tree = {s: cloud([e for c in WHOLE[s] for e in by_id[c] if not vein(e)], 2.0) for s in SEGMENTS}
+    air = {s: cloud([e for c in SEGMENTS[s] for e in by_id[c]], 2.0) for s in SEGMENTS}  # bronchi only: these shape the surface
+    cage = cloud([e for n in CAGE for e in by_name[n]])
+    lo = np.array([-165, cage[:, 1].min(), -230.0])
+    hi = np.array([165, cage[:, 1].max(), 110.0])
+    shape = np.ceil((hi - lo) / VOXEL).astype(int)
+    x, y, z = (lo[i] + VOXEL * np.arange(shape[i]) for i in range(3))
+
+    def mark(points):
+        g = np.zeros(shape, bool)
+        q = np.rint((points - lo) / VOXEL).astype(int)
+        g[tuple(q[((q >= 0) & (q < shape)).all(1)].T)] = True
+        return g
+
+    # ---- the middle of the chest
+    middle = mark(np.vstack([cloud(by_name[n]) for n in MIDDLE if n in by_name]))
+    organs = middle.copy()
+    middle = ndimage.binary_closing(np.pad(middle, 12), ndimage.generate_binary_structure(3, 1), iterations=3)[12:-12, 12:-12, 12:-12]
+    for k in range(shape[2]):
+        middle[:, :, k] = ndimage.binary_fill_holes(middle[:, :, k])
+        organs[:, :, k] = ndimage.binary_fill_holes(organs[:, :, k])
+
+    X0 = np.broadcast_to(x[:, None], shape[:2])
+
+    # ---- floor: the top of the diaphragm under each point
+    d = cloud(by_name["diaphragm"], 1.0)
+    floor = np.full(shape[:2], -np.inf)
+    q = np.rint((d[:, :2] - lo[:2]) / VOXEL).astype(int)
+    ok = ((q >= 0) & (q < shape[:2])).all(1)
+    np.maximum.at(floor, tuple(q[ok].T), d[ok, 2])
+    near = ndimage.distance_transform_edt(~np.isfinite(floor), return_distances=False, return_indices=True)
+    floor = floor[tuple(near)]
+    for half in (X0 < 0, X0 >= 0):  # an even base: not into the deep recess beside the ribs
+        top = np.percentile(floor[half & (np.abs(X0) > 40) & (np.abs(X0) < 100)], 90)
+        floor[half] = np.maximum(floor[half], top - 48)
+    floor = ndimage.gaussian_filter(floor, 3)
+    b = np.vstack(list(air.values()))
+    low = np.full(shape[:2], np.inf)
+    np.minimum.at(low, tuple(np.rint((b[:, :2] - lo[:2]) / VOXEL).astype(int).T), b[:, 2] - AROUND)
+    low = ndimage.minimum_filter(low, int(44 / VOXEL))
+    floor -= ndimage.gaussian_filter(np.where(np.isfinite(low), np.maximum(floor - np.where(np.isfinite(low), low, 0), 0), 0), 9 / VOXEL)
+    below = mark(cloud(by_name["liver"] + by_name["stomach"]))
+    below = ndimage.binary_closing(below, iterations=2)
+    for k in range(shape[2]):
+        below[:, :, k] = ndimage.binary_fill_holes(below[:, :, k])
+    organs |= ndimage.binary_erosion(below, iterations=2)
+
+    # ---- walls: inside of the ribs, as a distance from an axis through each half of the chest
+    lungs = np.zeros(shape, bool)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    angles = np.radians(np.arange(0, 360, 5))
+    for side, letter in ((-1, "R"), (1, "L")):
+        own = np.vstack([p for s, p in air.items() if s[0] == letter])
+        ahead = np.median(own[:, 1])
+        centre = lambda h: side * np.interp(h, [-40, 75], [74.0, 44.0])  # the chest narrows towards the top
+        c = cage[cage[:, 0] * side > -12]
+        rel = np.column_stack([c[:, 0] - centre(c[:, 2]), c[:, 1] - ahead])
+        r, a = np.hypot(*rel.T), np.arctan2(rel[:, 1], rel[:, 0]) % (2 * np.pi)
+        ia, iz = np.rint(a / np.radians(5)).astype(int) % 72, np.rint((c[:, 2] - lo[2]) / VOXEL).astype(int)
+        ok = (iz >= 0) & (iz < shape[2])
+        wall = np.full((72, shape[2]), np.inf)
+        np.minimum.at(wall, (ia[ok], iz[ok]), r[ok])
+        known = np.isfinite(wall)
+        blur = lambda v: ndimage.gaussian_filter(v, (1.6, 7 / VOXEL), mode=("wrap", "nearest"))
+        wide = lambda v: ndimage.gaussian_filter(v, (5, 22 / VOXEL), mode=("wrap", "nearest"))
+        v, w = np.where(known, wall, 0), known.astype(float)
+        fine, coarse = blur(v) / np.maximum(blur(w), 1e-9), wide(v) / np.maximum(wide(w), 1e-9)
+        trust = np.clip(blur(w) / 0.06, 0, 1)
+        wall = fine * trust + coarse * (1 - trust) - WALL
+        # where branches reach further than the ribs allow, move the wall out smoothly
+        b = own[np.linalg.norm(own, axis=1) > 45]
+        rb, ab = np.hypot(b[:, 0] - centre(b[:, 2]), b[:, 1] - ahead), np.arctan2(b[:, 1] - ahead, b[:, 0] - centre(b[:, 2])) % (2 * np.pi)
+        need = np.zeros_like(wall)
+        np.maximum.at(need, (np.rint(ab / np.radians(5)).astype(int) % 72, np.clip(np.rint((b[:, 2] - lo[2]) / VOXEL).astype(int), 0, shape[2] - 1)), rb + AROUND)
+        need = ndimage.maximum_filter(need, (7, int(34 / VOXEL)), mode=("wrap", "nearest"))
+        extra = np.maximum(need - wall, 0)
+        wall += ndimage.gaussian_filter(extra, (2.5, 12 / VOXEL), mode=("wrap", "nearest"))
+        # the top of the lung: a dome just above the first rib
+        rib1 = cloud(by_name[("right" if side < 0 else "left") + " first rib"])
+        base = rib1[:, 2].mean() - 8
+        height = max(40.0, own[:, 2].max() + 9 - base)
+        print("  first rib at", rib1[:, 2].min().round(), rib1[:, 2].max().round(), "dome from", round(base), "to", round(base + height))
+        for k, h in enumerate(z):
+            t = (h - base) / height
+            shrink = 1.0 if t <= 0 else np.sqrt(max(0.0, 1 - t * t))
+            ring = np.interp(np.arctan2(Y - ahead, X - centre(h)) % (2 * np.pi), np.r_[angles, 2 * np.pi], np.r_[wall[:, k], wall[0, k]])
+            lungs[:, :, k] |= (np.hypot(X - centre(h), Y - ahead) < ring * shrink) & (X * side > 4) & (h > floor + 3)
+    lungs &= ~middle
+    # every branch has lung around it, joined smoothly to the rest
+    branches = mark(np.vstack([p[np.linalg.norm(p, axis=1) > 45] for p in air.values()]))
+    lungs |= ndimage.distance_transform_edt(~branches) < 5 / VOXEL
+    lungs = ndimage.binary_closing(np.pad(lungs, 12), iterations=8)[12:-12, 12:-12, 12:-12] & ~ndimage.binary_erosion(organs)
+    lungs &= (np.abs(X) > 13)[:, :, None]
+    lungs = ndimage.gaussian_filter(lungs.astype(np.float32), 5 / VOXEL) > 0.5  # an even surface
+    lungs |= ndimage.distance_transform_edt(~branches) < 3 / VOXEL
+    ball = ndimage.distance_transform_edt(np.pad(lungs, 1))[1:-1, 1:-1, 1:-1] > 14 / VOXEL  # no thin edges, knobs or tongues
+    lungs &= (ndimage.distance_transform_edt(~ball) <= 14 / VOXEL) | (ndimage.distance_transform_edt(~branches) < 5 / VOXEL)
+    lungs = ndimage.gaussian_filter(lungs.astype(np.float32), 3 / VOXEL) > 0.5
+    lungs |= ndimage.distance_transform_edt(~branches) < 3 / VOXEL
+    for side in (-1, 1):  # one piece per lung
+        half = lungs & (X * side > 0)[:, :, None]
+        lab, _ = ndimage.label(half)
+        lungs &= ~(half & (lab != 1 + np.argmax(np.bincount(lab.ravel())[1:])))
+
+    # ---- fissures
+    pts = np.argwhere(lungs) * VOXEL + lo
+
+    def upper(a, b, where):
+        """True where a point lies on the side of lobes `a`; a smooth surface between lobes a and b."""
+        P = [np.vstack([tree[s] for l in group for s in LOBES[l]]) for group in (a, b)]
+        P = [p[np.random.choice(len(p), 6000)] for p in P]
+        fit = make_pipeline(StandardScaler(), PolynomialFeatures(2, include_bias=False), LogisticRegression(C=0.02, max_iter=2000))
+        fit.fit(np.vstack(P), np.r_[np.ones(6000), np.zeros(6000)])
+        print("  fissure", "+".join(a), "|", "+".join(b), f"separates {100 * fit.score(np.vstack(P), np.r_[np.ones(6000), np.zeros(6000)]):.1f}% of the branches")
+        return fit.predict(where) == 1
+
+    lobe = np.empty(len(pts), object)
+    right = pts[:, 0] < 0
+    above = upper(("RUL", "RML"), ("RLL",), pts[right])
+    top = upper(("RUL",), ("RML",), pts[right])
+    lobe[right] = np.where(above, np.where(top, "RUL", "RML"), "RLL")
+    lobe[~right] = np.where(upper(("LUL",), ("LLL",), pts[~right]), "LUL", "LLL")
+
+    # ---- segments
+    ids = list(SEGMENTS)
+    seg = np.zeros(shape, np.uint8)
+    for name, members in LOBES.items():
+        mask = np.zeros(shape, bool)
+        mask[tuple(np.rint((pts[lobe == name] - lo) / VOXEL).astype(int).T)] = True
+        where = np.argwhere(mask)
+        at = where * VOXEL + lo
+        cost = np.stack([cKDTree(tree[s]).query(at)[0] for s in members])
+        free = np.clip((np.stack([cKDTree(air[s]).query(at)[0] for s in members]) - 5) / 12, 0, 1)  # right beside its own branches a segment is never moved
+        cost -= np.array([GAIN.get(s, 0) for s in members])[:, None] * free
+        basal = [s for s in members if s in SECTORS]
+        if basal:
+            b6 = tree[members[0]]
+            low = np.percentile(b6[np.linalg.norm(b6, axis=1) > 55][:, 2], 10) - 8
+            cost[0] += np.maximum(low - at[:, 2], 0) * free[0]
+            mid = at[at[:, 2] < low].mean(0)
+            inner = 1 if name == "RLL" else -1
+            ray = np.hypot(at[:, 0] - mid[0], at[:, 1] - mid[1])
+            turn = np.degrees(np.arctan2(mid[1] - at[:, 1], inner * (at[:, 0] - mid[0])))
+            for s in basal:
+                a, b = SECTORS[s]
+                off = np.abs((turn - (a + b) / 2 + 180) % 360 - 180) - (b - a) / 2
+                cost[members.index(s)] += np.radians(np.maximum(off, 0)) * ray * free[members.index(s)]
+        first = np.zeros(shape, np.uint8)
+        first[tuple(where.T)] = np.array([ids.index(s) + 1 for s in members])[cost.argmin(0)]
+        best, vote = np.zeros(shape, np.float32), np.zeros(shape, np.uint8)
+        for s in members:
+            v = ndimage.gaussian_filter((first == ids.index(s) + 1).astype(np.float32), 7 / VOXEL)
+            vote[v > best] = ids.index(s) + 1
+            best = np.maximum(best, v)
+        keep = np.zeros(shape, bool)
+        for s in members:
+            lab, _ = ndimage.label(mask & (vote == ids.index(s) + 1))
+            keep |= lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
+        near = ndimage.distance_transform_edt(~keep, return_distances=False, return_indices=True)
+        seg[mask] = vote[tuple(near)][mask]
+
     scene = trimesh.Scene()
-
-    def add(name, mesh):
+    for i, s in enumerate(ids):
+        m = np.pad((seg == i + 1).astype(np.float32), 4)
+        v, f, _, _ = marching_cubes(ndimage.gaussian_filter(m, 1.1), 0.5)
+        v = (v - 4) * VOXEL + lo
+        mesh = trimesh.Trimesh(np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), f, process=True)
+        mesh = max(mesh.split(only_watertight=True), key=lambda q: abs(q.volume))
+        trimesh.smoothing.filter_taubin(mesh, iterations=20)
+        if len(mesh.faces) > 5000:
+            v, f = fast_simplification.simplify(mesh.vertices.astype(np.float32), mesh.faces, target_count=5000)
+            mesh = trimesh.Trimesh(v, f, process=True)
+        if mesh.volume < 0:
+            mesh = trimesh.Trimesh(mesh.vertices, mesh.faces[:, ::-1], process=False)
         mesh.vertex_normals  # make sure smooth normals are exported
-        scene.add_geometry(mesh, node_name=name, geom_name=name)
-
-    add("trunk", surface(air >= 100, spacing, carina, 0.6, 0.45, 9000))
-    for i, s in enumerate(meta["segments"]):
-        name = s["id"].replace("+", "_")
-        add(f"airway_{name}", surface(air == i + 1, spacing, carina, 0.5, 0.3, 2500))
-        region = surface(seg == i + 1, spacing, carina, 1.0, 0.5, 5000, step=2)
-        region = max(region.split(only_watertight=True), key=lambda m: abs(m.volume))
-        if region.volume < 0:  # inside out
-            region = trimesh.Trimesh(region.vertices, region.faces[:, ::-1], process=False)
-        add(f"region_{name}", region)
+        scene.add_geometry(mesh, node_name=f"region_{s}", geom_name=f"region_{s}")
+        print(f"{s:6s} {mesh.volume / 1000:5.0f} mL")
     Path(out).write_bytes(scene.export(file_type="glb", include_normals=True))
-    for n in scene.graph.nodes_geometry:
-        g = scene.geometry[n]
-        print(f"{n:14s} faces {len(g.faces):5d}" + (f"  {abs(g.volume) / 1000:5.0f} mL" if n[0] == "r" else ""))
 
 
 if __name__ == "__main__":

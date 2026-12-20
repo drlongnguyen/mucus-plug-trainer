@@ -21,7 +21,7 @@ function select(id) {
   selected = id;
   for (const b of $('#list').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === id);
   if (!id) {
-    $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch on the tree, or choose a segment below. Drag to rotate, scroll to zoom. Click the background to see all lobes in colour again.' }),
+    $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch or a lung segment, or choose a segment below. Drag to rotate, scroll to zoom. Click the background, or the same segment again, to see everything in colour.' }),
       el('p', { className: 'check', textContent: 'This trainer uses the score with 18 segments: on the left, S1 and S2 count as one (S1+2), and so do S7 and S8 (S7+8). Some published scores count 20.' }));
   } else {
     const s = byId(id);
@@ -127,7 +127,7 @@ function paint() {
   if (!view) return;
   if (tab === 'explore') {
     view.show({ colours: 'lobe', fade: Boolean(selected),
-      marks: selected ? [{ id: selected, colour: CHOSEN, text: view.shape === 'lungs' ? lungLabel(selected) : label(selected) }] : [], grey: doubtful });
+      marks: selected ? [{ id: selected, colour: CHOSEN, text: view.shape === 'lungs' ? segmentLabel(selected) : label(selected) }] : [] });
   } else if (tab === 'quiz') {
     const marks = [];
     if (quiz.answered) {
@@ -138,9 +138,6 @@ function paint() {
   }
 }
 
-let doubtful = []; // segments of the 3D lungs whose name was not confirmed on that CT
-const lungLabel = id => segmentLabel(id) + (doubtful.includes(id) ? ' (name not confirmed)' : '');
-
 /** Explore can show the bronchi or the whole lungs; the quiz always uses the bronchi. */
 let shapeCall = 0;
 async function setShape() {
@@ -148,13 +145,8 @@ async function setShape() {
   const call = ++shapeCall, want = tab === 'quiz' ? 'bronchi' : choice('shape'), say = text => { $('#shapeproblem').textContent = text; $('#shapeproblem').hidden = !text; };
   say(want === 'lungs' && view.shape !== 'lungs' ? 'Loading the 3D lungs…' : '');
   try {
-    if (want === 'lungs') {
-      const names = await confirmedOn(SCANS.tour);
-      if (call !== shapeCall) return; // something else was chosen meanwhile
-      doubtful = SEGMENTS.map(s => s.id).filter(id => !names?.includes(id)); // unknown counts as doubtful
-    }
     await view.setShape(want);
-    if (call !== shapeCall) return;
+    if (call !== shapeCall) return; // something else was chosen meanwhile
     say('');
   } catch (e) {
     if (call !== shapeCall) return;
@@ -164,7 +156,7 @@ async function setShape() {
     return;
   }
   $('#shapenote').hidden = view.shape !== 'lungs';
-  $('#view').dataset.shape = view.shape;
+  $('#view').dataset.shape = $('#explore').dataset.shape = view.shape;
   paint();
 }
 
@@ -205,7 +197,7 @@ function onHover(hit, e) {
   const tip = $('#tip');
   tip.hidden = tab !== 'explore' || !hit || hit.kind === 'none';
   if (tip.hidden) return;
-  tip.textContent = hit.kind === 'segment' ? (view.shape === 'lungs' ? lungLabel : label)(hit.id) : hit.name;
+  tip.textContent = hit.kind === 'segment' ? (view.shape === 'lungs' ? segmentLabel : label)(hit.id) : hit.name;
   const r = $('#view').getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
   tip.style.left = `${Math.min(x + 14, r.width - tip.offsetWidth - 6)}px`;
@@ -219,7 +211,7 @@ async function start() {
   for (const i of document.querySelectorAll('#shape input')) i.onchange = setShape;
   $('#next').onclick = ask;
   if (online) $('footer').append(' Your quiz answers are saved only in this browser.');
-  segmentButtons($('#list'), 'all', select);
+  segmentButtons($('#list'), 'all', id => select(id === selected ? null : id));
   select(null);
   try {
     await store.load();

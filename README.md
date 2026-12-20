@@ -29,8 +29,9 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 ## Know the limits
 
 - The anatomy text (`app/public/js/segments.js`) is a draft. It was revised after one round of comments and compared with the studies below, but has not been checked by a radiologist. Once it has, set `TEXT_CHECKED` in that file.
-- The 3D lungs and the coloured segments on CT come from real CT scans. The lobes were found by software and follow the visible fissures, usually within a few millimetres (the fissure between the right upper and middle lobes is very faint on patient 7). The borders between segments inside a lobe are estimates: every point goes to the nearest segmental bronchus. True borders follow the veins between segments.
-- Segments shown in grey have an airway name that is in doubt on that scan: the radiologist was unsure, or this project held the name back because the segment map does not fit it.
+- The 3D lungs in Explore are simulated: the model has no lung surface, so they were shaped from its ribs, diaphragm and heart, and the fissures and segment borders were estimated from its bronchi and arteries. The arrangement was compared with published anatomical plates; no artwork was copied.
+- The coloured segments on CT come from the real scan. The lobes were found by software and follow the visible fissures, usually within a few millimetres (the fissure between the right upper and middle lobes is very faint on patient 7). The borders between segments inside a lobe are estimates: every point goes to the nearest segmental bronchus. True borders follow the veins between segments.
+- Segments shown in grey on CT have an airway name that is in doubt on that scan: the reviewer was unsure, or this project held the name back because the segment map does not fit it.
 - The tree is one person's anatomy. Real patients vary. It shows no clear medial branch for LB7+8.
 
 ## Sources

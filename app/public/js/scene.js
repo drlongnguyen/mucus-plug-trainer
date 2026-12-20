@@ -27,33 +27,41 @@ export async function createScene(box, { onPick, onHover }) {
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
 
-  // Two shapes: "bronchi" (the model tree) and "lungs" (18 segments and bronchi of one CT patient, loaded when first asked for)
-  const FILES = { bronchi: 'data/model.glb', lungs: 'data/lungs.glb' }, shapes = {};
+  // One tree, two ways to look at it: "bronchi" alone, or "lungs" with 18 see-through segments around it.
+  // The lungs are loaded when first asked for.
   const byNode = new Map(SEGMENTS.map(s => [nodeId(s.id), s]));
-  async function load(name) {
-    const { scene: model } = await new GLTFLoader().loadAsync(FILES[name]);
-    const shape = { name, model, tubes: [], regions: [], centre: {} };
+  async function load(file, material) {
+    const { scene: model } = await new GLTFLoader().loadAsync(file);
+    const meshes = [];
     model.updateMatrixWorld(true);
     model.traverse(m => {
       if (!m.isMesh) return;
-      const node = m.name || m.parent.name, s = byNode.get(node.replace(/^(airway|region)_/, ''));
-      m.userData = { node, id: s?.id };
-      m.material = new THREE.MeshStandardMaterial({ roughness: node.startsWith('region_') ? 0.85 : 0.65 });
-      (node.startsWith('region_') ? shape.regions : shape.tubes).push(m);
+      const node = m.name || m.parent.name;
+      m.userData = { node, id: byNode.get(node.replace(/^(airway|region)_/, ''))?.id };
+      m.material = material();
+      meshes.push(m);
     });
-    shape.targets = name === 'lungs' ? shape.regions : shape.tubes;
-    for (const m of shape.targets) if (m.userData.id) {
-      const middle = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
-      shape.centre[m.userData.id] = name === 'lungs' ? middle : farthestPoint(m, new THREE.Vector3()).lerp(middle, 0.35);
-    }
-    const bounds = new THREE.Box3();
-    [...shape.targets, ...shape.tubes].forEach(m => bounds.expandByObject(m));
-    shape.middle = bounds.getCenter(new THREE.Vector3());
-    shape.size = bounds.getSize(new THREE.Vector3());
-    return shape;
+    return { model, meshes };
   }
-  let now = shapes.bronchi = await load('bronchi'), wanted = 'bronchi';
-  scene.add(now.model);
+  function frame(meshes) {
+    const b = new THREE.Box3();
+    meshes.forEach(m => b.expandByObject(m));
+    return { middle: b.getCenter(new THREE.Vector3()), size: b.getSize(new THREE.Vector3()) };
+  }
+  const middleOf = m => new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+
+  const tree = await load('data/model.glb', () => new THREE.MeshStandardMaterial({ roughness: 0.65 }));
+  scene.add(tree.model);
+  const shapes = { bronchi: { name: 'bronchi', targets: tree.meshes, regions: [], centre: {}, ...frame(tree.meshes) } };
+  for (const m of tree.meshes) if (m.userData.id) shapes.bronchi.centre[m.userData.id] = farthestPoint(m, new THREE.Vector3()).lerp(middleOf(m), 0.35);
+  async function loadLungs() {
+    const { model, meshes } = await load('data/lungs.glb', glass);
+    scene.add(model);
+    meshes.forEach(m => { m.visible = false; });
+    return { name: 'lungs', regions: meshes, targets: [...meshes, ...tree.meshes.filter(m => !m.userData.id)],
+      centre: Object.fromEntries(meshes.map(m => [m.userData.id, middleOf(m)])), ...frame([...meshes, ...tree.meshes]) };
+  }
+  let now = shapes.bronchi, wanted = 'bronchi';
 
   // ---- drawing, only when something changed
   let queued = false, labels = [];
@@ -147,24 +155,21 @@ export async function createScene(box, { onPick, onHover }) {
   canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerleave', () => onHover(null));
 
-  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest; grey: lung segments without a colour. */
-  function show({ colours, marks = [], fade = false, grey = [] }) {
+  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest. */
+  function show({ colours, marks = [], fade = false }) {
     const marked = new Map(marks.map(m => [m.id, m])), lungs = now.name === 'lungs';
-    for (const t of now.tubes) {
-      const id = t.userData.id, s = byNode.get(id && nodeId(id)), strong = marked.get(id);
-      const normal = !s ? TRUNK : colours === 'lobe' ? LOBE_COLOURS[s.lobe] : PLAIN;
+    for (const t of tree.meshes) {
+      const id = t.userData.id, s = id && byNode.get(nodeId(id)), strong = marked.get(id);
+      const normal = !s ? TRUNK : lungs ? SEGMENT_COLOURS[id] : colours === 'lobe' ? LOBE_COLOURS[s.lobe] : PLAIN;
       t.material.color.set(strong?.colour ?? (fade && s ? FADED : normal));
       t.material.emissive.set(strong?.colour ?? '#000000');
       t.material.emissiveIntensity = 0.25;
-      t.visible = !lungs || !s || Boolean(strong); // inside the lungs, show the trunks and the chosen bronchus only
     }
-    for (const m of now.regions) { // nothing chosen: solid lungs; otherwise the chosen one is clear and the rest are ghosts
+    for (const m of now.regions) { // all see-through; the chosen one stands out, the others go dark
       const strong = marked.has(m.userData.id);
-      m.material.color.set(grey.includes(m.userData.id) ? '#8c9196' : SEGMENT_COLOURS[m.userData.id]);
-      m.material.transparent = fade;
-      m.material.opacity = !fade ? 1 : strong ? 0.5 : 0.07;
-      m.material.depthWrite = !fade;
-      m.material.needsUpdate = true;
+      m.material.color.set(fade && !strong ? '#39424a' : SEGMENT_COLOURS[m.userData.id]);
+      m.material.opacity = !fade ? 0.2 : strong ? 0.42 : 0.05;
+      m.renderOrder = strong ? 2 : 1;
     }
     labels = labels.filter(l => l.el.classList.contains('side') || (l.el.remove(), false));
     for (const m of marks) if (m.text) addLabel(m.text, now.centre[m.id], 'mark').el.style.borderColor = m.colour;
@@ -173,11 +178,10 @@ export async function createScene(box, { onPick, onHover }) {
 
   async function setShape(name) {
     wanted = name;
-    shapes[name] ??= await load(name);
+    if (name === 'lungs') shapes.lungs ??= await loadLungs();
     if (wanted !== name || now === shapes[name]) return;
-    scene.remove(now.model);
     now = shapes[name];
-    scene.add(now.model);
+    shapes.lungs?.regions.forEach(m => { m.visible = name === 'lungs'; });
     placeSides();
     setView(viewName);
   }
@@ -196,4 +200,16 @@ function farthestPoint(mesh, from) {
     if (d > far) { far = d; best.copy(v); }
   }
   return best;
+}
+
+/** See-through surface whose edges are denser than its middle, like glass, so the shape stays readable. */
+function glass() {
+  const m = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false });
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEdgeNormal;\nvarying vec3 vEdgeView;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvEdgeNormal = normalize(normalMatrix * normal);\nvEdgeView = normalize(-mvPosition.xyz);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEdgeNormal;\nvarying vec3 vEdgeView;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = min(1.0, opacity * (1.0 + 3.0 * pow(1.0 - abs(dot(normalize(vEdgeNormal), normalize(vEdgeView))), 2.5)));');
+  };
+  return m;
 }

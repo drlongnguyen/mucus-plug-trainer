@@ -1,45 +1,117 @@
-"""Checks the 3D lungs built from the tour CT."""
+"""Checks the 3D lungs built around the simulated bronchial tree."""
 import unittest
 from pathlib import Path
 
 import numpy as np
 import trimesh
 
-GLB = Path(__file__).resolve().parents[1] / "public/data/lungs.glb"
+DATA = Path(__file__).resolve().parents[1] / "public/data"
 SEGS = [f"RB{i}" for i in range(1, 11)] + ["LB1_2", "LB3", "LB4", "LB5", "LB6", "LB7_8", "LB9", "LB10"]
 X, Y, Z = 0, 1, 2  # +X patient's left, +Y up, +Z front; mm from the carina
+
+
+def load(name):
+    scene = trimesh.load(DATA / name)
+    return {n: scene.geometry[scene.graph[n][1]] for n in scene.graph.nodes_geometry}
 
 
 class LungsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        scene = trimesh.load(GLB)
-        cls.nodes = {n: scene.geometry[scene.graph[n][1]] for n in scene.graph.nodes_geometry}
+        cls.lungs, cls.tree = load("lungs.glb"), load("model.glb")
+
+    def at(self, s):
+        return self.lungs[f"region_{s}"].triangles_center.mean(0)
 
     def test_parts_and_size(self):
-        self.assertEqual(set(self.nodes), {f"{k}_{s}" for k in ("airway", "region") for s in SEGS} | {"trunk"})
-        self.assertLess(GLB.stat().st_size, 8_000_000)
+        self.assertEqual(set(self.lungs), {f"region_{s}" for s in SEGS})
+        self.assertLess((DATA / "lungs.glb").stat().st_size, 6_000_000)
 
-    def test_each_segment_is_closed_and_holds_its_bronchus(self):
+    def test_surfaces_are_closed_and_face_outwards(self):
         for s in SEGS:
-            region, tube = self.nodes[f"region_{s}"], self.nodes[f"airway_{s}"]
-            self.assertTrue(region.is_watertight, s)
-            self.assertGreater(region.volume, 0, f"{s} is inside out")
-            shade = np.einsum("ij,ij->i", region.face_normals, region.vertex_normals[region.faces].mean(1))
+            m = self.lungs[f"region_{s}"]
+            self.assertTrue(m.is_watertight, s)
+            self.assertGreater(m.volume, 0, f"{s} is inside out")
+            shade = np.einsum("ij,ij->i", m.face_normals, m.vertex_normals[m.faces].mean(1))
             self.assertGreater((shade > 0).mean(), 0.97, f"{s} is lit from the inside")
-            pts = tube.triangles_center[::5]
-            far = np.linalg.norm(pts - region.triangles_center.mean(0), axis=1)
-            self.assertGreater(region.contains(pts[far < np.median(far)]).mean(), 0.8, s)
 
-    def test_whole_lungs_have_a_normal_size_and_place(self):
-        litres = {side: sum(abs(self.nodes[f"region_{s}"].volume) for s in SEGS if s[0] == side) / 1e6 for side in "RL"}
-        self.assertTrue(1.5 < litres["L"] < litres["R"] * 1.05 < 4, litres)
-        c = {s: self.nodes[f"region_{s}"].triangles_center.mean(0) for s in SEGS}
-        self.assertTrue(all((c[s][X] < 0) == (s[0] == "R") for s in SEGS))
-        self.assertGreater(c["RB3"][Z], c["RB2"][Z])
-        self.assertGreater(c["RB5"][Z], c["RB10"][Z])
-        self.assertGreater(c["LB5"][Z], c["LB10"][Z])
-        self.assertGreater(c["LB1_2"][Y], c["LB9"][Y])
+    def test_every_branch_of_the_simulated_tree_lies_in_its_own_segment(self):
+        for s in SEGS:
+            pts = self.tree[f"airway_{s}"].triangles_center
+            d = np.linalg.norm(pts, axis=1)
+            outer = pts[d > np.median(d)][::4]
+            self.assertGreater(self.lungs[f"region_{s}"].contains(outer).mean(), 0.97, s)
+
+    def test_size_and_arrangement(self):
+        litres = {side: sum(self.lungs[f"region_{s}"].volume for s in SEGS if s[0] == side) / 1e6 for side in "RL"}
+        self.assertTrue(1.5 < litres["L"] < litres["R"] < 4, litres)
+        self.assertTrue(all((self.at(s)[X] < 0) == (s[0] == "R") for s in SEGS))
+        for above, below in (("RB1", "RB3"), ("RB3", "RB5"), ("RB6", "RB10"), ("LB1_2", "LB3"), ("LB4", "LB5"), ("LB6", "LB10")):
+            self.assertGreater(self.at(above)[Y], self.at(below)[Y], (above, below))
+        for front, back in (("RB3", "RB2"), ("RB5", "RB10"), ("RB8", "RB10"), ("LB3", "LB1_2"), ("LB5", "LB10"), ("LB7_8", "LB10")):
+            self.assertGreater(self.at(front)[Z], self.at(back)[Z], (front, back))
+        for outer, inner in (("RB4", "RB5"), ("RB9", "RB7"), ("LB9", "LB10")):
+            self.assertGreater(abs(self.at(outer)[X]), abs(self.at(inner)[X]), (outer, inner))
+
+
+    def seen(self, direction, side):
+        """What is seen of one lung from outside: {segment: (share, mean position)}. direction: +1/-1 along an axis."""
+        axis, sign = direction
+        m = trimesh.util.concatenate([self.lungs[f"region_{s}"] for s in SEGS if s[0] == side])
+        owner = np.concatenate([np.full(len(self.lungs[f"region_{s}"].faces), i) for i, s in enumerate(SEGS) if s[0] == side])
+        u, v = [a for a in (X, Y, Z) if a != axis]
+        lo, hi = m.bounds
+        g = np.stack(np.meshgrid(np.arange(lo[u], hi[u], 7), np.arange(lo[v], hi[v], 7)), -1).reshape(-1, 2)
+        start, ray = np.zeros((len(g), 3)), np.zeros((len(g), 3))
+        start[:, u], start[:, v], start[:, axis], ray[:, axis] = g[:, 0], g[:, 1], (hi if sign > 0 else lo)[axis] + sign * 50, -sign
+        p, _, f = m.ray.intersects_location(start, ray, multiple_hits=False)
+        who = owner[f]
+        return {SEGS[i]: ((who == i).mean(), p[who == i].mean(0)) for i in np.unique(who)}
+
+    # The arrangement in anatomical atlases (checked against Netter's plates of the bronchopulmonary segments)
+    def test_seen_from_the_side(self):
+        r, l = self.seen((X, -1), "R"), self.seen((X, 1), "L")
+        for s in ("RB2", "RB3", "RB4", "RB6", "RB8", "RB9"):
+            self.assertGreater(r[s][0], 0.06, s)
+        for s in ("LB1_2", "LB3", "LB4", "LB5", "LB6", "LB7_8", "LB9"):
+            self.assertGreater(l[s][0], 0.05, s)
+        self.assertGreater(r["RB8"][1][Z], r["RB9"][1][Z] + 15, "RS8 lies in front of RS9")
+        self.assertLess(abs(r["RB8"][1][Y] - r["RB9"][1][Y]), 30, "RS8 and RS9 lie side by side, both reaching the base")
+        self.assertGreater(l["LB7_8"][1][Z], l["LB9"][1][Z] + 15)
+
+    def test_seen_from_behind(self):
+        for side in "RL":
+            b = self.seen((Z, -1), side)
+            s6, s9, s10 = (b[f"{side}B{n}"] for n in (6, 9, 10))
+            self.assertTrue(min(s6[0], s10[0]) > 0.15 and s9[0] > 0.06, (side, s6[0], s9[0], s10[0]))
+            self.assertGreater(s6[1][Y], s10[1][Y] + 30, "S6 lies above S10")
+            self.assertGreater(abs(s9[1][X]), abs(s10[1][X]) + 20, "S9 lies outside S10")
+
+    def test_seen_from_the_front(self):
+        r, l = self.seen((Z, 1), "R"), self.seen((Z, 1), "L")
+        for s in ("RB1", "RB3", "RB4", "RB5"):
+            self.assertGreater(r[s][0], 0.05, s)
+        self.assertGreater(abs(r["RB4"][1][X]), abs(r["RB5"][1][X]) + 20, "RS4 lies outside RS5")
+        self.assertGreater(min(l["LB4"][0], l["LB5"][0]), 0.06)
+        self.assertGreater(l["LB4"][1][Y], l["LB5"][1][Y] + 10, "LS4 lies above LS5")
+
+    def test_seen_from_the_middle(self):
+        r, l = self.seen((X, 1), "R"), self.seen((X, -1), "L")
+        self.assertGreater(r["RB7"][0], 0.05, "RS7 forms part of the inner side")
+        self.assertGreater(r["RB7"][1][Z], r["RB10"][1][Z] + 15, "RS7 lies in front of RS10")
+        self.assertGreater(l["LB10"][0], 0.08)
+
+    def test_all_basal_segments_form_the_base(self):
+        for side, names in (("R", ("RB7", "RB8", "RB9", "RB10")), ("L", ("LB7_8", "LB9", "LB10"))):
+            base = self.seen((Y, -1), side)
+            for s in names:
+                self.assertGreater(base[s][0], 0.06, s)
+            self.assertLess(base.get(f"{side}B6", (0,))[0], 0.05)
+
+    def test_the_base_is_even(self):
+        for side in "RL":
+            lowest = {s: np.percentile(self.lungs[f"region_{s}"].vertices[:, Y], 2) for s in SEGS if s[0] == side and s[2:] in ("8", "7_8", "9", "10")}
+            self.assertLess(max(lowest.values()) - min(lowest.values()), 32, lowest)
 
 
 if __name__ == "__main__":

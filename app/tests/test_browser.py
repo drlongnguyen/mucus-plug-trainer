@@ -1,7 +1,10 @@
 """Drives the real app in Chrome. Run: ~/.venvs/office/bin/python app/tests/test_browser.py [--shots DIR]"""
+import io
 import json
 import time
 import unittest
+
+from PIL import Image
 
 from browser_base import ROOT, Browser
 
@@ -95,11 +98,8 @@ class BrowserTest(Browser):
                 if tip.is_visible():
                     seen[tip.inner_text().split(" ")[0]] = (box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100)
         self.assertGreaterEqual(len(seen), 8, sorted(seen))
-        self.assertTrue(all(s[1] == "S" for s in seen), sorted(seen))
+        self.assertTrue(all(s[1] == "S" or s in ("Trachea", "Right", "Left") for s in seen), sorted(seen))
         self.shot("10-lungs")
-        self.page.locator("#list [data-id='LB7+8']").click()
-        self.assertIn("name not confirmed", self.page.locator("#view").inner_text())
-        self.page.locator("#list [data-id='LB7+8']").click()
         self.page.mouse.click(*seen["RS3"])
         self.assertIn("RB3 anterior", self.page.locator("#card").inner_text())
         self.page.locator("#list [data-id='RB10']").click()
@@ -122,7 +122,7 @@ class BrowserTest(Browser):
         def slow(route):
             self.page.wait_for_timeout(500)
             route.continue_()
-        self.page.route("**/scans/*/meta.json", slow)
+        self.page.route("**/lungs.glb", slow)
         self.page.get_by_role("radio", name="Lungs").check()
         self.tab("Quiz")
         self.page.wait_for_timeout(2500)
@@ -139,12 +139,31 @@ class BrowserTest(Browser):
         self.assertIn("estimated", self.page.locator("#shapenote").inner_text())
         self.assertNotIn("could not be loaded", self.page.locator("#view").inner_text())
 
-    def test_unknown_confirmation_is_never_shown_as_confirmed(self):
-        self.page.route("**/scans/**", lambda r: r.fulfill(status=404))
+    def pixels(self):
+        """Average brightness of the 3D view, and how many pixels are clearly coloured."""
+        self.page.wait_for_timeout(250)
+        im = Image.open(io.BytesIO(self.page.screenshot(clip=self.page.locator("#view canvas").bounding_box()))).convert("HSV").resize((300, 240))
+        px = list(im.getdata())
+        return sum(v for _, _, v in px) / len(px), sum(s > 70 and v > 90 for _, s, v in px)
+
+    def test_lungs_are_see_through_and_show_the_same_tree(self):
         self.page.get_by_role("radio", name="Lungs").check()
         self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
-        self.page.locator("#list [data-id='RB6']").click()
-        self.assertIn("name not confirmed", self.page.locator("#view").inner_text())
+        self.shot("12-lungs-seethrough")
+        self.assertNotIn("not confirmed", self.page.locator("#view").inner_text())
+        self.assertIn("Simulated lungs", self.page.locator("#shapenote").inner_text())
+
+    def test_picking_a_segment_darkens_the_others(self):
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        all_bright, all_coloured = self.pixels()
+        self.page.locator("#list [data-id='RB3']").click()
+        one_bright, one_coloured = self.pixels()
+        self.assertLess(one_bright, all_bright * 0.85)
+        self.assertLess(one_coloured, all_coloured * 0.5)
+        self.assertGreater(one_coloured, 300)
+        self.page.locator("#list [data-id='RB3']").click()
+        self.assertAlmostEqual(self.pixels()[0], all_bright, delta=1)
 
     def test_clicking_the_background_brings_all_lobes_back(self):
         self.page.locator("#list").get_by_role("button", name="RB6 superior").click()

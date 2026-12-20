@@ -195,10 +195,10 @@ class CtTest(Browser):
         self.page.get_by_role("button", name="Next question").click()
         self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
 
-    def test_the_radiologist_is_credited_only_with_their_own_doubt(self):
+    def test_the_reviewer_is_credited_only_with_their_own_doubt(self):
         self.ct()
         text = self.page.locator("#ctpanel").inner_text()
-        self.assertIn("The radiologist was unsure about LB7+8", text)
+        self.assertIn("The reviewer was unsure about LB7+8", text)
         self.assertIn("This project holds back LB9, LB10", text)
 
     def test_progress_says_which_segments_are_not_tested(self):
@@ -212,16 +212,16 @@ class CtTest(Browser):
         self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
         self.assertIn("segment colours could not be loaded", self.page.locator("#ct").inner_text())
 
-    def test_the_real_scans_are_open_after_the_radiologists_check(self):
+    def test_the_real_scans_are_open_after_the_check(self):
         self.ct(mode="Tour")
         self.assertEqual(self.page.locator("#ctlist button:enabled").count(), 15)
         for s in ("LB7+8", "LB9", "LB10"):
             self.assertTrue(self.page.locator(f"#ctlist [data-id='{s}']").is_disabled())
         self.ct("Test scan")
         text = self.page.locator("#ctpanel").inner_text()
-        self.assertIn("checked by a radiologist", text)
+        self.assertIn("checked by a reviewer", text)
         self.assertIn("RB7, RB8, RB9, RB10", text)
-        self.assertNotIn("radiologist was unsure", text)
+        self.assertNotIn("reviewer was unsure", text)
         self.assertTrue(self.page.get_by_role("radio", name="Find", exact=True).is_enabled())
 
     def test_enter_submits_after_a_click(self):

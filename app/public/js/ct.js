@@ -102,7 +102,7 @@ export function createCt({ store }) {
   /** Who doubts what: the reader's own doubts, and names held back because the segment map does not fit them. */
   function leftOut() {
     const { confirmed: yes, held = [] } = scan.meta.check, unsure = SEGMENTS.map(s => s.id).filter(id => !yes.includes(id) && !held.includes(id));
-    return (unsure.length ? ` The radiologist was unsure about ${unsure.join(', ')}.` : '')
+    return (unsure.length ? ` The reviewer was unsure about ${unsure.join(', ')}.` : '')
       + (held.length ? ` This project holds back ${held.join(', ')}, because the segment map does not fit the drafted name.` : '')
       + (unsure.length || held.length ? ' These are left out until they have been looked at again.' : '');
   }
