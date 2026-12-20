@@ -1,10 +1,7 @@
-// One colour family per lobe; inside a lobe, neighbours differ clearly.
+// Bronchi: one colour per lobe. Segments (3D lungs and CT): one colour per segment number, the same on
+// both sides, as anatomical atlases do: S1 and S1+2 alike, S8 and S7+8 alike.
 export const LOBE_COLOURS = { RUL: '#58a6e0', RML: '#e8b44a', RLL: '#5dbb93', LUL: '#d98cb3', LLL: '#d9794f' };
-export const SEGMENT_COLOURS = {
-  'RB1': '#2f7fc1', 'RB2': '#9fd0f2', 'RB3': '#45b3c8',
-  'RB4': '#e0a52e', 'RB5': '#f5dd8f',
-  'RB6': '#2c8a68', 'RB7': '#c9e38f', 'RB8': '#62c79d', 'RB9': '#8d9c3a', 'RB10': '#aee3d0',
-  'LB1+2': '#ad4f8b', 'LB3': '#eaa6cb', 'LB4': '#8f72cc', 'LB5': '#cfc0f2',
-  'LB6': '#bf4f2a', 'LB7+8': '#f2a377', 'LB9': '#a5713a', 'LB10': '#f1ccab',
-};
+const BY_NUMBER = { 1: '#e5484f', 2: '#72b84a', 3: '#3f9fdc', 4: '#ecdfb4', 5: '#df8a5a', 6: '#b48fd0', 7: '#2aa57c', 8: '#f4d232', 9: '#96705a', 10: '#f59538' };
+export const SEGMENT_COLOURS = Object.fromEntries([...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`RB${n}`, BY_NUMBER[n]]),
+  ['LB1+2', BY_NUMBER[1]], ...[3, 4, 5, 6, 9, 10].map(n => [`LB${n}`, BY_NUMBER[n]]), ['LB7+8', BY_NUMBER[8]]]);
 export const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
