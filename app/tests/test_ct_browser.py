@@ -25,7 +25,7 @@ class CtTest(Browser):
     def ct(self, scan="Tour scan", mode=None):
         self.tab("CT")
         self.page.get_by_role("radio", name=scan).check()
-        self.page.wait_for_selector(f"#ct[data-scan='aeropath-{7 if scan == 'Tour scan' else 4}']", timeout=60000)
+        self.page.wait_for_selector(f"#ct[data-scan='aeropath-{4 if scan == 'Tour scan' else 7}']", timeout=60000)
         self.meta = json.loads((SCANS / self.page.locator("#ct").get_attribute("data-scan") / "meta.json").read_text())
         if mode:
             self.page.get_by_role("radio", name=mode, exact=True).check()
@@ -115,7 +115,7 @@ class CtTest(Browser):
         self.click_voxel(self.seg(ask)["points"][0])
         button.click()
         a = self.wait_saved(1)[0]
-        self.assertEqual((a["mode"], a["seg"], a["given"], a["correct"], a["scan"]), ("ct-find", ask, ask, True, "aeropath-4"))
+        self.assertEqual((a["mode"], a["seg"], a["given"], a["correct"], a["scan"]), ("ct-find", ask, ask, True, "aeropath-7"))
         self.assertIn("Right", self.page.locator("#ctfeedback").inner_text())
         self.shot("ct-4-find-right")
         self.page.get_by_role("button", name="Next question").click()
@@ -166,6 +166,64 @@ class CtTest(Browser):
         self.page.get_by_label("Show airways").check()
         self.shot("ct-9-tour-outline")
 
+    def test_segments_are_coloured_and_named_at_the_cross(self):
+        self.ct()
+        box = self.page.get_by_label("Show segments")
+        box.check()
+        n = self.seg("RB6")["points"][-1]
+        self.click_voxel(n)
+        self.assertIn("RS6 superior", self.page.locator("#here").inner_text())
+        self.assertIn("estimated", self.page.locator("#here").inner_text())
+        self.shot("ct-10-segments")
+        box.uncheck()
+        self.assertFalse(self.page.locator("#here").is_visible())
+
+    def test_segments_are_locked_during_a_question_and_on_the_test_scan(self):
+        self.ct()
+        self.page.get_by_label("Show segments").check()
+        self.page.get_by_role("radio", name="Find", exact=True).check()
+        self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
+        self.assertFalse(self.page.locator("#here").is_visible())
+        self.ct("Test scan")
+        self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
+        self.page.get_by_role("radio", name="Find", exact=True).check()
+        ask = self.page.locator("#ctpanel").get_attribute("data-ask")
+        self.assertNotIn(ask, ("RB7", "RB8", "RB9", "RB10"))
+        self.click_voxel(self.seg(ask)["points"][0])
+        self.page.get_by_role("button", name="This is it").click()
+        self.assertTrue(self.page.get_by_label("Show segments").is_enabled())
+        self.page.get_by_role("button", name="Next question").click()
+        self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
+
+    def test_the_radiologist_is_credited_only_with_their_own_doubt(self):
+        self.ct()
+        text = self.page.locator("#ctpanel").inner_text()
+        self.assertIn("The radiologist was unsure about LB7+8", text)
+        self.assertIn("This project holds back LB9, LB10", text)
+
+    def test_progress_says_which_segments_are_not_tested(self):
+        self.seed_one()
+        self.tab("Progress")
+        self.page.get_by_text("RB7, RB8, RB9, RB10 are not tested").wait_for(timeout=5000)
+
+    def test_ct_works_without_the_segment_file(self):
+        self.page.route("**/segments.gz", lambda r: r.fulfill(status=404))
+        self.ct()
+        self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
+        self.assertIn("segment colours could not be loaded", self.page.locator("#ct").inner_text())
+
+    def test_the_real_scans_are_open_after_the_radiologists_check(self):
+        self.ct(mode="Tour")
+        self.assertEqual(self.page.locator("#ctlist button:enabled").count(), 15)
+        for s in ("LB7+8", "LB9", "LB10"):
+            self.assertTrue(self.page.locator(f"#ctlist [data-id='{s}']").is_disabled())
+        self.ct("Test scan")
+        text = self.page.locator("#ctpanel").inner_text()
+        self.assertIn("checked by a radiologist", text)
+        self.assertIn("RB7, RB8, RB9, RB10", text)
+        self.assertNotIn("radiologist was unsure", text)
+        self.assertTrue(self.page.get_by_role("radio", name="Find", exact=True).is_enabled())
+
     def test_enter_submits_after_a_click(self):
         self.pretend_checked()
         self.ct("Test scan", "Find")
@@ -208,7 +266,7 @@ class CtTest(Browser):
         self.assertEqual(ask(), "RB3")
         button("Not sure").click()
         self.page.get_by_label("Your name").fill("Dr Reader")
-        want = ("aeropath-7", "Dr Reader", "RB1: right", "RB2: wrong, should be RB3 (starts too far out)", "RB3: not sure", "3 of 18")
+        want = ("aeropath-4", "Dr Reader", "RB1: right", "RB2: wrong, should be RB3 (starts too far out)", "RB3: not sure", "3 of 18")
         for t in want:
             self.assertIn(t, self.page.locator("#ctresult").input_value())
         self.page.locator("#ctlist [data-id='RB2']").click()
@@ -222,7 +280,7 @@ class CtTest(Browser):
             self.assertIn(t, self.page.locator("#ctresult").input_value())
 
     def test_a_failed_switch_does_not_leave_the_old_scan_on_screen(self):
-        self.page.route("**/scans/aeropath-4/**", lambda r: r.fulfill(status=404))
+        self.page.route("**/scans/aeropath-7/**", lambda r: r.fulfill(status=404))
         self.ct()
         self.page.get_by_role("radio", name="Test scan").check()
         self.page.get_by_text("not on this computer").wait_for(timeout=5000)

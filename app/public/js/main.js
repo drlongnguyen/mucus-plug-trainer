@@ -84,8 +84,8 @@ function answer(given) {
 
 // ---- Progress
 let testNames = null; // segments confirmed on the test scan; null when the scan is not here
-async function loadTestNames() {
-  try { testNames = (await (await fetch(`scans/${SCANS.test}/meta.json`)).json()).check?.confirmed ?? []; } catch { testNames = null; }
+async function confirmedOn(scan) {
+  try { return (await (await fetch(`scans/${scan}/meta.json`)).json()).check?.confirmed ?? []; } catch { return null; }
 }
 function showProgress() {
   const { perSegment, last40, ready } = stats(store.history);
@@ -116,7 +116,8 @@ function showProgress() {
       el('tbody', {}, ...SEGMENTS.map(s => el('tr', {}, el('th', { scope: 'row' }, el('b', { textContent: s.id }), ` ${s.name}`),
         cell(perSegment[s.id].name), cell(perSegment[s.id].find))))),
     el('h2', { textContent: 'Stage 2: found on the test CT' }),
-    ...(onCt.of ? [el('p', { className: 'score' }, el('b', { textContent: `${onCt.count} of ${onCt.of}` }), ` segments found without labels.${onCt.ready ? ' Target reached.' : ''}`),
+    ...(onCt.of ? [el('p', { className: 'score' }, el('b', { textContent: `${onCt.count} of ${onCt.of}` }), ` segments found without labels.${onCt.ready ? (onCt.of === SEGMENTS.length ? ' Target reached.' : ' All that can be tested on this scan.') : ''}`),
+      ...(onCt.of < SEGMENTS.length ? [el('p', { className: 'note', textContent: `${SEGMENTS.map(s => s.id).filter(id => !(id in onCt.located)).join(', ')} are not tested, because their names are in doubt on this scan.` })] : []),
       el('p', { className: 'chips' }, ...Object.entries(onCt.located).map(([id, ok]) => el('span', { className: { true: 'right', false: 'wrong' }[ok] ?? '', textContent: id })))]
       : [el('p', { textContent: testNames ? 'Locked until a radiologist has checked the airway names on the test scan.' : 'The test scan is not available here.' })]));
 }
@@ -125,8 +126,8 @@ function showProgress() {
 function paint() {
   if (!view) return;
   if (tab === 'explore') {
-    view.show({ colours: 'lobe', fade: Boolean(selected), region: $('#territory input').checked ? selected : null,
-      marks: selected ? [{ id: selected, colour: CHOSEN, text: label(selected) }] : [] });
+    view.show({ colours: 'lobe', fade: Boolean(selected),
+      marks: selected ? [{ id: selected, colour: CHOSEN, text: view.shape === 'lungs' ? lungLabel(selected) : label(selected) }] : [], grey: doubtful });
   } else if (tab === 'quiz') {
     const marks = [];
     if (quiz.answered) {
@@ -137,6 +138,36 @@ function paint() {
   }
 }
 
+let doubtful = []; // segments of the 3D lungs whose name was not confirmed on that CT
+const lungLabel = id => segmentLabel(id) + (doubtful.includes(id) ? ' (name not confirmed)' : '');
+
+/** Explore can show the bronchi or the whole lungs; the quiz always uses the bronchi. */
+let shapeCall = 0;
+async function setShape() {
+  if (!view) return;
+  const call = ++shapeCall, want = tab === 'quiz' ? 'bronchi' : choice('shape'), say = text => { $('#shapeproblem').textContent = text; $('#shapeproblem').hidden = !text; };
+  say(want === 'lungs' && view.shape !== 'lungs' ? 'Loading the 3D lungs…' : '');
+  try {
+    if (want === 'lungs') {
+      const names = await confirmedOn(SCANS.tour);
+      if (call !== shapeCall) return; // something else was chosen meanwhile
+      doubtful = SEGMENTS.map(s => s.id).filter(id => !names?.includes(id)); // unknown counts as doubtful
+    }
+    await view.setShape(want);
+    if (call !== shapeCall) return;
+    say('');
+  } catch (e) {
+    if (call !== shapeCall) return;
+    console.warn(e);
+    say('The 3D lungs could not be loaded. The bronchi still work.');
+    $('input[name=shape][value=bronchi]').checked = true;
+    return;
+  }
+  $('#shapenote').hidden = view.shape !== 'lungs';
+  $('#view').dataset.shape = view.shape;
+  paint();
+}
+
 function showTab(name) {
   tab = document.body.dataset.tab = name;
   for (const b of document.querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', b.dataset.tab === name);
@@ -145,12 +176,13 @@ function showTab(name) {
   $('#progress').hidden = name !== 'progress';
   $('#ct').hidden = name !== 'ct';
   $('#view').hidden = $('aside').hidden = name === 'progress' || name === 'ct';
-  $('#territory').hidden = name !== 'explore';
+  $('#shape').hidden = name !== 'explore';
   $('#tip').hidden = true;
-  if (name === 'progress') { showProgress(); loadTestNames().then(() => { if (tab === 'progress') showProgress(); }); }
+  if (name === 'progress') { showProgress(); confirmedOn(SCANS.test).then(names => { testNames = names; if (tab === 'progress') showProgress(); }); }
   else if (name === 'ct') (ct ??= createCt({ store })).open();
   else if (name === 'quiz' && (!quiz.seg || quiz.answered)) ask();
   else paint();
+  if (name === 'explore' || name === 'quiz') setShape();
 }
 
 function showUnsaved() {
@@ -173,7 +205,7 @@ function onHover(hit, e) {
   const tip = $('#tip');
   tip.hidden = tab !== 'explore' || !hit || hit.kind === 'none';
   if (tip.hidden) return;
-  tip.textContent = hit.kind === 'segment' ? label(hit.id) : hit.name;
+  tip.textContent = hit.kind === 'segment' ? (view.shape === 'lungs' ? lungLabel : label)(hit.id) : hit.name;
   const r = $('#view').getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
   tip.style.left = `${Math.min(x + 14, r.width - tip.offsetWidth - 6)}px`;
@@ -184,7 +216,7 @@ async function start() {
   for (const b of document.querySelectorAll('[role=tab]')) b.onclick = () => showTab(b.dataset.tab);
   for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => view?.setView(b.dataset.view);
   for (const i of document.querySelectorAll('#quiz input')) i.onchange = ask;
-  $('#territory input').onchange = paint;
+  for (const i of document.querySelectorAll('#shape input')) i.onchange = setShape;
   $('#next').onclick = ask;
   if (online) $('footer').append(' Your quiz answers are saved only in this browser.');
   segmentButtons($('#list'), 'all', select);
@@ -193,7 +225,7 @@ async function start() {
     await store.load();
     view = await createScene($('#view'), { onPick, onHover });
     $('#loading').remove();
-    paint();
+    await setShape();
     document.body.dataset.ready = 'true';
   } catch (e) {
     console.error(e);

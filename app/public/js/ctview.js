@@ -7,7 +7,7 @@ const WHEEL_STEP = 30;     // wheel distance for one slice
 const MAX_ZOOM = 10;
 
 export function createCtView(box, { onMove, onEnter = () => {} }) {
-  let scan = null, cross = [0, 0, 0], look = { window: 'lung', outline: null, marks: [], path: null }, queued = false;
+  let scan = null, cross = [0, 0, 0], look = { window: 'lung', outline: null, fill: null, marks: [], path: null }, queued = false;
   const panes = Object.entries(PLANES).map(([plane, p]) => {
     const canvas = el('canvas', { tabIndex: 0 });
     canvas.setAttribute('aria-label', `${p.label} slice. Arrow keys scroll.`);
@@ -107,15 +107,15 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
     slider.max = scan.meta.size[p.axis] - 1;
     slider.value = index;
 
-    const key = `${index} ${look.window} ${look.outlineKey ?? ''}`;
+    const key = `${index} ${look.window} ${Boolean(look.fill)} ${look.outlineKey ?? ''}`;
     if (pane.drawn !== key) {
       const s = scan.slice(plane, index);
       picture.width = s.w; picture.height = s.h;
       const c = picture.getContext('2d');
       c.putImageData(new ImageData(s.pixels(WINDOWS[look.window]), s.w, s.h), 0, 0);
-      if (look.outline) {
+      for (const px of [look.fill && s.fill(look.fill), look.outline && s.overlay(look.outline)]) if (px) {
         const top = new OffscreenCanvas(s.w, s.h);
-        top.getContext('2d').putImageData(new ImageData(s.overlay(look.outline), s.w, s.h), 0, 0);
+        top.getContext('2d').putImageData(new ImageData(px, s.w, s.h), 0, 0);
         c.drawImage(top, 0, 0);
       }
       pane.drawn = key;
@@ -157,7 +157,7 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
   const reset = () => { for (const { view } of panes) { view.zoom = 1; view.centre = scan.meta.size.map(n => n / 2); } moveTo(cross); };
   return {
     setScan(s) { scan = s; for (const q of panes) q.drawn = ''; cross = [...s.meta.carina]; reset(); },
-    /** window, outline (code → colour or null) with outlineKey naming it, marks [{at, colour, text}], path [voxel] */
+    /** window, fill (segment number → colour, or null), outline (code → colour or null) with outlineKey naming it, marks [{at, colour, text}], path [voxel] */
     show(next) { look = { ...look, ...next }; draw(); },
     moveTo, reset, zoomBy,
     /** Zoom in to at least this much. */

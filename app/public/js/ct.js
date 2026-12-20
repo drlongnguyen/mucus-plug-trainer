@@ -1,15 +1,16 @@
 // The CT screen (stage 2): scroll, guided tour, find, name, and checking of the drafted names.
 import { $, el, segmentButtons } from './dom.js';
-import { SEGMENTS, label } from './segments.js';
+import { SEGMENTS, label, segmentLabel } from './segments.js';
+import { SEGMENT_COLOURS, rgb } from './colours.js';
 import { makeAnswer } from './quiz.js';
 import { loadScan } from './volume.js';
 import { createCtView } from './ctview.js';
 import { confirmed, describe, judge, nextCtQuestion } from './ctquiz.js';
 
-export const SCANS = { tour: 'aeropath-7', test: 'aeropath-4' };
+export const SCANS = { tour: 'aeropath-4', test: 'aeropath-7' };
 const CLOSE = 3.5; // zoom at which a segmental bronchus is easy to see
 const YELLOW = '#ffd65c', GREEN = '#6fd08c', RED = '#f07f78';
-const rgba = (hex, a) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).concat(a);
+const rgba = (hex, a) => [...rgb(hex), a];
 const code = id => SEGMENTS.findIndex(s => s.id === id) + 1;
 
 export function createCt({ store }) {
@@ -39,7 +40,7 @@ export function createCt({ store }) {
     }
     $('#ctmessage').hidden = true;
     $('#ctbody').hidden = false;
-    view ??= createCtView($('#panes'), { onEnter: submit, onMove: c => { $('#ct').dataset.cross = JSON.stringify(c.map(v => Math.round(v * 10) / 10)); } });
+    view ??= createCtView($('#panes'), { onEnter: submit, onMove: c => { $('#ct').dataset.cross = JSON.stringify(c.map(v => Math.round(v * 10) / 10)); here(); } });
     view.setScan(scan);
     $('#ctsource').replaceChildren('CT: ', el('a', { href: scan.meta.source.url, target: '_blank', rel: 'noopener', textContent: scan.meta.source.text }), `, ${scan.meta.title}.`);
     const ok = confirmed(scan).length > 0;
@@ -64,6 +65,29 @@ export function createCt({ store }) {
     if (mode === 'find' || mode === 'name') ask();
     if (mode === 'check') checkMode();
     outline();
+    segments();
+  }
+
+  /** Lung segments in colour. Never while a question is open; on the test scan only after an answer, to keep the test fair. */
+  function segments() {
+    const answered = Boolean(q?.done), open = confirmed(scan).length > 0;
+    const allowed = open && scan.hasSegments && (q ? answered : scan.meta.role === 'tour' && mode !== 'check');
+    $('#fill').disabled = !allowed;
+    $('#fillwhy').hidden = allowed || !open;
+    $('#fillwhy').textContent = !scan.hasSegments ? 'The segment colours could not be loaded. Everything else works.' : q ? 'Segment colours are available after you answer.' : 'Segment colours are not shown here, because they would give the answers away.';
+    const names = confirmed(scan);
+    view.show({ fill: allowed && $('#fill').checked ? n => (names.includes(SEGMENTS[n - 1].id) ? rgb(SEGMENT_COLOURS[SEGMENTS[n - 1].id]) : [140, 145, 150]) : null });
+    here();
+  }
+  /** Says which segment the cross is in. */
+  function here() {
+    const on = !$('#fill').disabled && $('#fill').checked, n = on && view ? scan.segment(...view.cross.map(Math.round)) : 0;
+    $('#here').hidden = !on;
+    if (!on) return;
+    const id = n && SEGMENTS[n - 1].id;
+    $('#here').replaceChildren(...(!n ? ['The cross is outside the lungs.']
+      : confirmed(scan).includes(id) ? ['The cross is in ', el('b', { textContent: segmentLabel(id) }), '. Lobe borders were found by software and follow the visible fissures; borders between segments are estimated.']
+        : ['The cross is in a segment whose name was not confirmed on this scan.']));
   }
 
   /** Colours for the airway outline: the named ones stand out, everything else is plain. */
@@ -75,12 +99,20 @@ export function createCt({ store }) {
       : { outline: null, outlineKey: '' });
   }
 
+  /** Who doubts what: the reader's own doubts, and names held back because the segment map does not fit them. */
+  function leftOut() {
+    const { confirmed: yes, held = [] } = scan.meta.check, unsure = SEGMENTS.map(s => s.id).filter(id => !yes.includes(id) && !held.includes(id));
+    return (unsure.length ? ` The radiologist was unsure about ${unsure.join(', ')}.` : '')
+      + (held.length ? ` This project holds back ${held.join(', ')}, because the segment map does not fit the drafted name.` : '')
+      + (unsure.length || held.length ? ' These are left out until they have been looked at again.' : '');
+  }
+
   // ---- Scroll
   function scrollMode() {
     outline.last = {};
     const ok = confirmed(scan).length > 0;
     panel(p('Scroll each view with the mouse wheel or its slider. Click to place the cross: the other two views jump to the same point. Drag to move the picture.'),
-      ok ? p(`Names on this scan were checked by ${scan.meta.check.by}, ${scan.meta.check.date}.`, 'check')
+      ok ? p(`Airway names on this scan were checked by ${scan.meta.check.by}, ${scan.meta.check.date}.${leftOut()}`, 'check')
         : p('The airway names on this scan have not been checked by a radiologist yet, so the tour and the questions are locked. Until then, practise scrolling: start at the trachea and follow one airway outwards. “Show airways” draws a line around the airways, as outlined by the makers of the dataset.', 'note'),
       scan.meta.role === 'tour' ? null : p('This is the test scan. It has no tour, so it shows what you can do on a new patient.', 'note'));
   }
@@ -92,7 +124,7 @@ export function createCt({ store }) {
     for (const b of $('#ctlist').querySelectorAll('button')) b.disabled = !open.includes(b.dataset.id);
     outline.last = {};
     panel(p('Choose a segment. The tour starts at the trachea and follows the airway to it, step by step.'),
-      open.length < SEGMENTS.length ? p('Grey segments were not confirmed by the radiologist on this scan, so they are left out.', 'note') : null);
+      open.length < SEGMENTS.length ? p(`Some names are in doubt on this scan.${leftOut()}`, 'note') : null);
   }
   function tourStep() {
     const s = segment(tour.id), step = s.steps[tour.step], at = s.path[step.i], last = tour.step === s.steps.length - 1;
@@ -115,6 +147,7 @@ export function createCt({ store }) {
     $('#outline').checked = false;
     view.show({ marks: [], path: null });
     outline({});
+    segments();
     const feedback = el('div', { id: 'ctfeedback' });
     feedback.setAttribute('role', 'status');
     if (mode === 'find') {
@@ -156,7 +189,8 @@ export function createCt({ store }) {
     else marks.push({ at: q.point, colour: right ? GREEN : RED });
     view.show({ marks, path: s.path });
     $('#outline').checked = true;
-    outline({ [q.seg]: GREEN, ...(right ? {} : { [given]: RED }) });
+    outline({ [q.seg]: GREEN, ...(right || !confirmed(scan).includes(given) ? {} : { [given]: RED }) });
+    segments();
     $('#ctsubmit')?.remove();
     for (const b of document.querySelectorAll('#ctnames button')) {
       b.disabled = true;
@@ -236,6 +270,7 @@ export function createCt({ store }) {
   for (const i of document.querySelectorAll('#ct input[name=ctmode]')) i.onchange = setMode;
   for (const i of document.querySelectorAll('#ct input[name=window]')) i.onchange = () => view.show({ window: choice('window') });
   $('#outline').onchange = () => outline();
+  $('#fill').onchange = segments;
   $('#ctin').onclick = () => view.zoomBy(1.5);
   $('#ctout').onclick = () => view.zoomBy(1 / 1.5);
   $('#ctreset').onclick = () => view.reset();

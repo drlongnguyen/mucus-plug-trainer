@@ -59,7 +59,6 @@ class BrowserTest(Browser):
                      "Adamczyk", 
                      "subsuperior", "not yet checked by a radiologist"):
             self.assertIn(text, card)
-        self.assertIn("approximate", self.page.locator("#view").inner_text().lower())
         self.shot("2-explore-RB6")
 
     def test_card_separates_sibling_bronchi_from_neighbouring_segments(self):
@@ -84,6 +83,68 @@ class BrowserTest(Browser):
         self.assertGreaterEqual(len([s for s in spots if s != "Trachea"]), 14, sorted(spots))
         self.page.mouse.click(*spots["LB3"])
         self.assertIn("LB3 anterior", self.page.locator("#card").inner_text())
+
+    def test_whole_lungs_show_18_segments_and_pick_one(self):
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        self.assertIn("estimated", self.page.locator("#shapenote").inner_text())
+        box, tip, seen = self.page.locator("#view canvas").bounding_box(), self.page.locator("#tip"), {}
+        for iy in range(12, 92, 5):
+            for ix in range(10, 92, 4):
+                self.page.mouse.move(box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100)
+                if tip.is_visible():
+                    seen[tip.inner_text().split(" ")[0]] = (box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100)
+        self.assertGreaterEqual(len(seen), 8, sorted(seen))
+        self.assertTrue(all(s[1] == "S" for s in seen), sorted(seen))
+        self.shot("10-lungs")
+        self.page.locator("#list [data-id='LB7+8']").click()
+        self.assertIn("name not confirmed", self.page.locator("#view").inner_text())
+        self.page.locator("#list [data-id='LB7+8']").click()
+        self.page.mouse.click(*seen["RS3"])
+        self.assertIn("RB3 anterior", self.page.locator("#card").inner_text())
+        self.page.locator("#list [data-id='RB10']").click()
+        self.page.get_by_role("button", name="Back", exact=True).click()
+        self.shot("11-lungs-RB10-back")
+        self.page.get_by_role("radio", name="Bronchi").check()
+        self.page.wait_for_selector("#view[data-shape=bronchi]")
+        self.assertEqual(self.errors, [])
+
+    def test_quiz_always_uses_the_bronchi(self):
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        self.tab("Quiz")
+        self.page.wait_for_selector("#view[data-shape=bronchi]")
+        self.assertFalse(self.page.get_by_role("radio", name="Lungs").is_visible())
+        self.tab("Explore")
+        self.page.wait_for_selector("#view[data-shape=lungs]")
+
+    def test_opening_the_quiz_while_the_lungs_load_keeps_the_bronchi(self):
+        def slow(route):
+            self.page.wait_for_timeout(500)
+            route.continue_()
+        self.page.route("**/scans/*/meta.json", slow)
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.tab("Quiz")
+        self.page.wait_for_timeout(2500)
+        self.assertEqual(self.page.locator("#view").get_attribute("data-shape"), "bronchi")
+        self.assertFalse(self.page.locator("#shapenote").is_visible())
+
+    def test_lungs_recover_after_a_failed_load(self):
+        self.page.route("**/lungs.glb", lambda r: r.fulfill(status=404))
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.get_by_text("could not be loaded").wait_for(timeout=5000)
+        self.page.unroute("**/lungs.glb")
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        self.assertIn("estimated", self.page.locator("#shapenote").inner_text())
+        self.assertNotIn("could not be loaded", self.page.locator("#view").inner_text())
+
+    def test_unknown_confirmation_is_never_shown_as_confirmed(self):
+        self.page.route("**/scans/**", lambda r: r.fulfill(status=404))
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        self.page.locator("#list [data-id='RB6']").click()
+        self.assertIn("name not confirmed", self.page.locator("#view").inner_text())
 
     def test_clicking_the_background_brings_all_lobes_back(self):
         self.page.locator("#list").get_by_role("button", name="RB6 superior").click()

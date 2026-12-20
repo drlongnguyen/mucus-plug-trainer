@@ -29,12 +29,14 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 ## Know the limits
 
 - The anatomy text (`app/public/js/segments.js`) is a draft. It was revised after one round of comments and compared with the studies below, but has not been checked by a radiologist. Once it has, set `TEXT_CHECKED` in that file.
-- Segment territories are computed from the nearest bronchi and arteries. They are approximate, not true segment borders.
+- The 3D lungs and the coloured segments on CT come from real CT scans. The lobes were found by software and follow the visible fissures, usually within a few millimetres (the fissure between the right upper and middle lobes is very faint on patient 7). The borders between segments inside a lobe are estimates: every point goes to the nearest segmental bronchus. True borders follow the veins between segments.
+- Segments shown in grey have an airway name that is in doubt on that scan: the radiologist was unsure, or this project held the name back because the segment map does not fit it.
 - The tree is one person's anatomy. Real patients vary. It shows no clear medial branch for LB7+8.
 
 ## Sources
 
-- CT scans and airway outlines: AeroPath, https://doi.org/10.5281/zenodo.10069289 (CC BY 4.0), patients 7 and 4. Changed: cropped, resampled, stored in 8 bits. Airway names added by this project.
+- CT scans and airway outlines: AeroPath, https://doi.org/10.5281/zenodo.10069289 (CC BY 4.0), patients 7 and 4. Changed: cropped, resampled, stored in 8 bits. Airway names, lobes and segments added by this project.
+- Lobes: found with lungmask, https://github.com/JoHof/lungmask (Apache 2.0)
 - Branching percentages: Adamczyk et al. 2013, https://doi.org/10.12659/PJR.883765 (CT virtual bronchoscopy, 100 adults, Table 4)
 - Borders between segments S1+2 and S4, and S6 and S7: https://doi.org/10.21037/tlcr.2019.12.21 (3D reconstruction, 500 patients)
 
@@ -42,6 +44,6 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 
 - Tests: `app/tests/run_all.sh`
 - Rebuild the 3D model: see the top of `app/tools/build_model.py`.
-- Rebuild a CT scan: see the top of `app/tools/build_scan.py`. After a radiologist has checked the names, correct `app/tools/scan_names/<scan>.json` and fill in `check` (who, when, and which segments were confirmed). The built scan files are on the `gh-pages` branch, under `scans/`.
+- Rebuild a CT scan: see the top of `app/tools/build_scan.py`. Rebuild the 3D lungs: `app/tools/build_lungs.py`. After a radiologist has checked the names, correct `app/tools/scan_names/<scan>.json` and fill in `check` (who, when, and which segments were confirmed). The built scan files are on the `gh-pages` branch, under `scans/`.
 
 3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. 3D display: three.js (MIT).

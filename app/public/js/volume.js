@@ -35,12 +35,16 @@ export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), 
     return out;
   }
   const [vol, air] = [await unpack('volume.gz', true), await unpack('airways.gz')];
+  const segments = await unpack('segments.gz').catch(() => null), seg = segments ?? new Uint8Array(total); // only needed for the colours
   const inside = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz;
 
   return {
     meta,
+    hasSegments: Boolean(segments),
     hu: (i, j, k) => vol[i + nx * (j + ny * k)] * 10 - 1050,
     airway: (i, j, k) => (inside(i, j, k) ? air[i + nx * (j + ny * k)] : 0),
+    /** Lung segment number (1 to 18) at a point, 0 outside the lungs. Borders inside a lobe are estimates. */
+    segment: (i, j, k) => (inside(i, j, k) ? seg[i + nx * (j + ny * k)] : 0),
 
     slice(plane, index) {
       const p = PLANES[plane], w = meta.size[p.u], h = meta.size[p.v], step = [1, nx, nx * ny];
@@ -53,6 +57,17 @@ export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), 
           const table = Uint8ClampedArray.from({ length: 256 }, (_, v) => Math.round((v * 10 - 1050 - level + width / 2) / width * 255));
           const px = new Uint8ClampedArray(w * h * 4).fill(255);
           each((o, q) => { px[4 * o] = px[4 * o + 1] = px[4 * o + 2] = table[vol[q]]; });
+          return px;
+        },
+        /** Lung segments in colour, stronger along the border between two segments. colour(number) → [r, g, b]. */
+        fill(colour) {
+          const px = new Uint8ClampedArray(w * h * 4), codes = new Uint8Array(w * h), seen = {};
+          each((o, q) => { codes[o] = seg[q]; });
+          for (let o = 0; o < codes.length; o++) if (codes[o]) {
+            const c = codes[o], x = o % w, other = n => n && n !== c;
+            const border = (x < w - 1 && other(codes[o + 1])) || (o < w * (h - 1) && other(codes[o + w]));
+            px.set([...(seen[c] ??= colour(c)), border ? 230 : 75], 4 * o);
+          }
           return px;
         },
         /** Outlines: colours the wall just outside each airway, so its black centre stays visible. colour(code) → [r, g, b, a] or null. */

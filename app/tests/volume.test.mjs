@@ -6,8 +6,9 @@ import { loadScan, PLANES, toScreen, toVoxel, WINDOWS } from '../public/js/volum
 // 4 x 3 x 2 voxels; each voxel holds its own number so directions can be checked
 const size = [4, 3, 2], bytes = Uint8Array.from({ length: 24 }, (_, i) => i * 10);
 const air = new Uint8Array(24); air[5] = 1; air[23] = 103;
+const seg = new Uint8Array(24); seg.set([1, 1, 2, 2], 4);
 const meta = { size, spacing: [1, 1, 2], trunks: [{ id: 'middle', code: 103, label: 'Middle lobe bronchus' }], segments: [{ id: 'RB1' }] };
-const files = { 'x/meta.json': JSON.stringify(meta), 'x/volume.gz': gzipSync(bytes), 'x/airways.gz': gzipSync(air) };
+const files = { 'x/meta.json': JSON.stringify(meta), 'x/volume.gz': gzipSync(bytes), 'x/airways.gz': gzipSync(air), 'x/segments.gz': gzipSync(seg) };
 const fetcher = f => async u => (f[u] ? new Response(f[u]) : new Response('', { status: 404 }));
 const scan = await loadScan('x', { fetch: fetcher(files) });
 
@@ -33,6 +34,17 @@ test('the airway outline is drawn on the wall and leaves the inside visible', ()
   assert.equal(on(1, 1), false); // the airway itself
   assert.deepEqual([on(0, 1), on(2, 1), on(1, 0), on(1, 2)], [true, true, true, true]);
   assert.equal(on(3, 1), false);
+});
+
+test('knows the lung segment of every point', () => {
+  assert.deepEqual([scan.segment(0, 1, 0), scan.segment(3, 1, 0), scan.segment(0, 0, 0), scan.segment(0, -1, 0)], [1, 2, 0, 0]);
+});
+
+test('segments are filled with their colour, stronger along the border', () => {
+  const px = scan.slice('axial', 0).fill(c => ({ 1: [10, 20, 30], 2: [40, 50, 60] })[c]), at = (x, y) => [...px.slice(4 * (x + 4 * y), 4 * (x + 4 * y) + 4)];
+  assert.deepEqual(at(0, 1).slice(0, 3), [10, 20, 30]);
+  assert.equal(at(0, 0)[3], 0);
+  assert.ok(at(1, 1)[3] > at(0, 1)[3]); // voxel 1 touches segment 2
 });
 
 test('side letters match the voxel directions', () => {
@@ -71,4 +83,12 @@ test('a missing or damaged scan gives a clear message', async () => {
   await assert.rejects(loadScan('x', { fetch: fetcher({ ...files, 'x/airways.gz': 'nonsense' }) }), /damaged/);
   for (const bad of ['{cut', '{}', 'null']) await assert.rejects(loadScan('x', { fetch: fetcher({ ...files, 'x/meta.json': bad }) }), /damaged/, bad);
   await assert.rejects(loadScan('x', { fetch: fetcher({ ...files, 'x/airways.gz': undefined }) }), /airways\.gz is missing/);
+});
+
+test('without the segment file the scan still opens, only the segment colours are missing', async () => {
+  assert.equal(scan.hasSegments, true);
+  for (const bad of [undefined, 'nonsense']) {
+    const s = await loadScan('x', { fetch: fetcher({ ...files, 'x/segments.gz': bad }) });
+    assert.deepEqual([s.hasSegments, s.hu(1, 0, 0), s.segment(0, 1, 0)], [false, -950, 0]);
+  }
 });

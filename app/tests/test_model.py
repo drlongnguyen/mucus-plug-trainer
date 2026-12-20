@@ -22,7 +22,7 @@ class ModelTest(unittest.TestCase):
         return self.nodes[f"airway_{seg}"].triangles_center.mean(0)[axis]
 
     def test_has_every_named_part(self):
-        want = {f"{k}_{s}" for k in ("airway", "region") for s in SEGS} | {"trunk_trachea", "trunk_right", "trunk_left"} | set(STEMS)
+        want = {f"airway_{s}" for s in SEGS} | {"trunk_trachea", "trunk_right", "trunk_left"} | set(STEMS)
         self.assertEqual(set(self.nodes), want)
         for n, m in self.nodes.items():
             self.assertGreater(len(m.faces), 50, n)
@@ -32,9 +32,7 @@ class ModelTest(unittest.TestCase):
 
     def test_right_and_left_are_not_swapped(self):
         for s in SEGS:
-            for kind in ("airway", "region"):
-                x = self.nodes[f"{kind}_{s}"].triangles_center.mean(0)[X]
-                self.assertTrue(x < 0 if s.startswith("R") else x > 0, f"{kind}_{s} x={x:.0f}")
+            self.assertEqual(self.c(s, X) < 0, s.startswith("R"), s)
 
     def test_right_lung_anatomy(self):
         self.assertEqual(max((s for s in SEGS if s[0] == "R"), key=lambda s: self.c(s, Y)), "RB1")
@@ -75,14 +73,6 @@ class ModelTest(unittest.TestCase):
             beyond = wall[(np.linalg.norm(wall - takeoff, axis=1) < 25) & (up * (wall[:, Y] - takeoff[Y]) > 7)]
             beyond = beyond[np.abs(beyond[:, X] - takeoff[X]) < 12]
             self.assertLess(len(beyond), 15, f"{trunk} still continues past {sibling}")
-
-    def test_each_region_surrounds_its_own_airway(self):
-        for s in SEGS:
-            region, pts = self.nodes[f"region_{s}"], self.nodes[f"airway_{s}"].triangles_center
-            self.assertTrue(region.is_watertight, s)
-            carina_dist = np.linalg.norm(pts, axis=1)
-            outer = pts[carina_dist > np.median(carina_dist)][::5]
-            self.assertGreater(region.contains(outer).mean(), 0.8, s)
 
 
 if __name__ == "__main__":
