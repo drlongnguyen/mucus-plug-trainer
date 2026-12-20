@@ -1,33 +1,20 @@
 import { SEGMENTS, LOBES, SOURCE, TEXT_CHECKED, byId, label, segmentId, segmentLabel, siblings } from './segments.js';
 import { pickNext, makeAnswer, stats } from './quiz.js';
 import { createStore, browserFetch } from './store.js';
-import { createScene, LOBE_COLOURS } from './scene.js';
+import { createScene } from './scene.js';
+import { createCt, SCANS } from './ct.js';
+import { ctStats } from './ctquiz.js';
+import { $, el, segmentButtons } from './dom.js';
 
-const $ = s => document.querySelector(s);
 const ASKED = '#ffd65c', RIGHT = '#6fd08c', WRONG = '#f07f78', CHOSEN = '#ffffff';
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
-let tab = 'explore', selected = null, view = null;
+let tab = 'explore', selected = null, view = null, ct = null;
 const quiz = { seg: null, answered: false };
 // On this Mac a small local program saves answers to a file. Online there is none, so the browser keeps them.
 const online = !['127.0.0.1', 'localhost'].includes(location.hostname);
 const store = createStore({ onChange: showUnsaved, ...(online && { fetch: browserFetch({
   getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }) }) });
 const choice = name => $(`input[name=${name}]:checked`).value;
-
-// ---- lists of segments, grouped by lobe
-function segmentButtons(box, side, onClick) {
-  box.replaceChildren(...LOBES.filter(l => side === 'all' || l.side === side).map(lobe => {
-    const group = el('section', {}, el('h3', { textContent: lobe.name }),
-      ...SEGMENTS.filter(s => s.lobe === lobe.id).map(s => {
-        const b = el('button', { onclick: () => onClick(s.id) }, el('b', { textContent: s.id }), ` ${s.name}`);
-        b.dataset.id = s.id;
-        return b;
-      }));
-    group.style.setProperty('--lobe', LOBE_COLOURS[lobe.id]);
-    return group;
-  }));
-}
 
 // ---- Explore
 function select(id) {
@@ -96,8 +83,13 @@ function answer(given) {
 }
 
 // ---- Progress
+let testNames = null; // segments confirmed on the test scan; null when the scan is not here
+async function loadTestNames() {
+  try { testNames = (await (await fetch(`scans/${SCANS.test}/meta.json`)).json()).check?.confirmed ?? []; } catch { testNames = null; }
+}
 function showProgress() {
   const { perSegment, last40, ready } = stats(store.history);
+  const onCt = ctStats(store.history, SCANS.test, testNames ?? []);
   const box = $('#progress');
   const notes = store.skipped
     ? [el('p', { className: 'note', textContent: `${store.skipped} damaged line${store.skipped > 1 ? 's' : ''} in the progress file could not be read. The other answers are kept.` })] : [];
@@ -111,7 +103,7 @@ function showProgress() {
   const cell = c => el('td', { className: c.weak ? 'weak' : '' },
     c.n ? `${c.correct}/${c.n}` : 'not tried');
   box.replaceChildren(
-    el('h2', { textContent: 'Last 40 questions' }), ...notes,
+    el('h2', { textContent: 'Stage 1: last 40 questions' }), ...notes,
     el('p', { className: 'score' }, el('b', { textContent: last40.pct === null ? 'No result yet' : `${last40.pct}%` }),
       ` ${last40.correct} of ${last40.n} right. Target: 90% over 40 questions.`),
     bar,
@@ -122,7 +114,11 @@ function showProgress() {
     el('table', {},
       el('thead', {}, el('tr', {}, ...['Segment', 'Name the branch', 'Find the branch'].map(t => el('th', { textContent: t })))),
       el('tbody', {}, ...SEGMENTS.map(s => el('tr', {}, el('th', { scope: 'row' }, el('b', { textContent: s.id }), ` ${s.name}`),
-        cell(perSegment[s.id].name), cell(perSegment[s.id].find))))));
+        cell(perSegment[s.id].name), cell(perSegment[s.id].find))))),
+    el('h2', { textContent: 'Stage 2: found on the test CT' }),
+    ...(onCt.of ? [el('p', { className: 'score' }, el('b', { textContent: `${onCt.count} of ${onCt.of}` }), ` segments found without labels.${onCt.ready ? ' Target reached.' : ''}`),
+      el('p', { className: 'chips' }, ...Object.entries(onCt.located).map(([id, ok]) => el('span', { className: { true: 'right', false: 'wrong' }[ok] ?? '', textContent: id })))]
+      : [el('p', { textContent: testNames ? 'Locked until a radiologist has checked the airway names on the test scan.' : 'The test scan is not available here.' })]));
 }
 
 // ---- shared
@@ -147,10 +143,12 @@ function showTab(name) {
   $('#explore').hidden = name !== 'explore';
   $('#quiz').hidden = name !== 'quiz';
   $('#progress').hidden = name !== 'progress';
-  $('#view').hidden = $('aside').hidden = name === 'progress';
+  $('#ct').hidden = name !== 'ct';
+  $('#view').hidden = $('aside').hidden = name === 'progress' || name === 'ct';
   $('#territory').hidden = name !== 'explore';
   $('#tip').hidden = true;
-  if (name === 'progress') showProgress();
+  if (name === 'progress') { showProgress(); loadTestNames().then(() => { if (tab === 'progress') showProgress(); }); }
+  else if (name === 'ct') (ct ??= createCt({ store })).open();
   else if (name === 'quiz' && (!quiz.seg || quiz.answered)) ask();
   else paint();
 }
