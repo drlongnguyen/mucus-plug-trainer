@@ -33,7 +33,7 @@ class Checks:
             self.assertGreater((self.air == SEGS.index(s) + 1).sum(), 150, s)
         self.assertEqual({t["id"] for t in self.meta["trunks"]}, {
             "trachea", "right_main", "right_upper", "intermedius", "middle", "right_lower", "right_basal",
-            "left_main", "left_upper", "upper_division", "lingular", "left_lower", "left_basal"})
+            "left_main", "left_upper", "upper_division", "lingular", "left_lower", "left_basal"} | self.extra)
 
     def test_not_mirrored(self):
         for s in SEGS:
@@ -154,8 +154,18 @@ class Checks:
 
 class TestScan(Checks, unittest.TestCase):
     scan = "aeropath-7"
-    doubtful = ["RB7", "RB8", "RB9", "RB10"]
-    held = ["RB7", "RB8", "RB9", "RB10"]
+    doubtful = ["RB9", "RB10"]  # renamed after review; waiting for a check of their arteries
+    held = []
+    extra = {"right_9_10"}
+
+    def test_the_new_rb9_and_rb10_fit_the_lung_map(self):
+        lobe = np.isin(self.seg, range(6, 11))
+        i, j = np.nonzero(lobe.any(2))
+        bottom = self.seg[i, j, lobe.argmax(2)[i, j]]
+        for s in (9, 10):
+            self.assertGreater((bottom == s).mean(), 0.15, f"RB{s}")
+        self.assertLess(self.c("RB9", X), self.c("RB10", X) - 8, "RB9 lies outside RB10")
+        self.assertGreater(self.c("RB10", Y), self.c("RB8", Y) + 10)
 
     def test_role(self):
         self.assertEqual(self.meta["role"], "test")
@@ -164,6 +174,7 @@ class TestScan(Checks, unittest.TestCase):
 class TourScan(Checks, unittest.TestCase):
     scan = "aeropath-4"
     doubtful = ["LB7+8", "LB9", "LB10"]
+    extra = set()
     held = ["LB9", "LB10"]  # the radiologist was unsure about LB7+8 only
 
     def test_borders_between_lobes_lie_on_the_fissures(self):

@@ -32,12 +32,15 @@ WHOLE = {"RB1": ["FMA7338"], "RB2": ["FMA7339"], "RB3": ["FMA7359"], "RB4": ["FM
 LOBES = {"RUL": ("RB1", "RB2", "RB3"), "RML": ("RB4", "RB5"), "RLL": ("RB6", "RB7", "RB8", "RB9", "RB10"),
          "LUL": ("LB1_2", "LB3", "LB4", "LB5"), "LLL": ("LB6", "LB7_8", "LB9", "LB10")}
 CAGE = ["rib cage", "sternum", "thoracic vertebral column"]
-MIDDLE = ["heart", "aorta", "esophagus", "trachea", "superior vena cava", "pulmonary trunk", "thoracic vertebral column"]
+MIDDLE = ["aorta", "esophagus", "trachea", "superior vena cava", "pulmonary trunk", "thoracic vertebral column"]
 # Below S6 the basal segments stand around the basal trunk, seen from below: degrees from the inner side (0)
 # through the front (90), the outer side (180) and the back (270).
 SECTORS = {"RB7": (-35, 48), "RB8": (48, 150), "RB9": (150, 225), "RB10": (225, 325),
            "LB7_8": (-25, 138), "LB9": (138, 220), "LB10": (220, 335)}
-GAIN = {"LB4": 16.0, "RB7": 10.0, "RB8": 8.0}  # mm: segments with few branches in the model reach this much further
+GAIN = {"LB4": 22.0, "RB7": 10.0, "RB8": 16.0, "LB7_8": 8.0}  # mm: segments with few branches in the model reach this much further
+PERICARDIUM = 5.0  # mm between the heart and the lung
+COVER = 24.0  # mm: lung between the chest wall and the sides of the heart
+NOTCH = 37.0  # mm from the midline to the left lung where the heart lies behind the 4th and 5th costal cartilages
 VOXEL = 2.0  # mm
 WALL = 1.0   # mm between the ribs and the lung
 AROUND = 9.0   # mm of lung beyond the ends of the branches
@@ -89,6 +92,24 @@ def main(folder, out):
         organs[:, :, k] = ndimage.binary_fill_holes(organs[:, :, k])
 
     X0 = np.broadcast_to(x[:, None], shape[:2])
+
+    # ---- the heart: a hollow in both lungs, and a notch in the front border of the left one
+    heart = np.pad(mark(cloud(by_name["heart"])), 12)
+    heart = ndimage.binary_closing(heart, iterations=9)[12:-12, 12:-12, 12:-12]
+    for k in range(shape[2]):
+        heart[:, :, k] = ndimage.binary_fill_holes(heart[:, :, k])
+    heart = ndimage.gaussian_filter((ndimage.distance_transform_edt(~heart) <= PERICARDIUM / VOXEL).astype(np.float32), 4 / VOXEL) > 0.5
+    level = {}
+    for n in ("third", "fourth", "fifth", "sixth"):
+        c = cloud(by_name[f"left {n} costal cartilage"])
+        level[n] = c[np.argsort(np.abs(c[:, 0]))[:80], 2].mean()
+    edge = np.interp(z, [level["sixth"] - 22, level["sixth"] - 4, level["fifth"], level["fourth"], level["third"], level["third"] + 14],
+                     [NOTCH - 16, NOTCH - 7, NOTCH + 5, NOTCH, NOTCH - 14, 0])
+    depth = np.argwhere(heart)[:, 1] * VOXEL + lo[1]
+    before = y < depth.mean()  # in front of the middle of the heart
+    beside = (y >= depth.mean()) & (y < np.percentile(depth, 92))
+    notch = (x[:, None, None] < edge[None, None, :]) & (x[:, None, None] > 0) & before[None, :, None]
+    notch |= (x[:, None, None] < NOTCH) & (x[:, None, None] > 0) & beside[None, :, None] & (z < level["third"])[None, None, :]
 
     # ---- floor: the top of the diaphragm under each point
     d = cloud(by_name["diaphragm"], 1.0)
@@ -153,18 +174,33 @@ def main(folder, out):
             shrink = 1.0 if t <= 0 else np.sqrt(max(0.0, 1 - t * t))
             ring = np.interp(np.arctan2(Y - ahead, X - centre(h)) % (2 * np.pi), np.r_[angles, 2 * np.pi], np.r_[wall[:, k], wall[0, k]])
             lungs[:, :, k] |= (np.hypot(X - centre(h), Y - ahead) < ring * shrink) & (X * side > 4) & (h > floor + 3)
+    chest = lungs.copy()
+    left, right = np.searchsorted(x, 10), np.searchsorted(x, -10)
+    chest[right:left] = chest[right - 1] | chest[left + 1]  # the midline is not a wall
+    chest = ndimage.gaussian_filter(chest.astype(np.float32), 5 / VOXEL) > 0.5
+    heart &= ndimage.distance_transform_edt(np.pad(chest, 1))[1:-1, 1:-1, 1:-1] > COVER / VOXEL
     lungs &= ~middle
     # every branch has lung around it, joined smoothly to the rest
     branches = mark(np.vstack([p[np.linalg.norm(p, axis=1) > 45] for p in air.values()]))
     lungs |= ndimage.distance_transform_edt(~branches) < 5 / VOXEL
+    room = ndimage.gaussian_filter((ndimage.distance_transform_edt(~branches) > 17 / VOXEL).astype(np.float32), 6 / VOXEL) > 0.5
+    heart = (heart & room) | notch
     lungs = ndimage.binary_closing(np.pad(lungs, 12), iterations=8)[12:-12, 12:-12, 12:-12] & ~ndimage.binary_erosion(organs)
     lungs &= (np.abs(X) > 13)[:, :, None]
     lungs = ndimage.gaussian_filter(lungs.astype(np.float32), 5 / VOXEL) > 0.5  # an even surface
     lungs |= ndimage.distance_transform_edt(~branches) < 3 / VOXEL
-    ball = ndimage.distance_transform_edt(np.pad(lungs, 1))[1:-1, 1:-1, 1:-1] > 14 / VOXEL  # no thin edges, knobs or tongues
-    lungs &= (ndimage.distance_transform_edt(~ball) <= 14 / VOXEL) | (ndimage.distance_transform_edt(~branches) < 5 / VOXEL)
-    lungs = ndimage.gaussian_filter(lungs.astype(np.float32), 3 / VOXEL) > 0.5
-    lungs |= ndimage.distance_transform_edt(~branches) < 3 / VOXEL
+
+    def drop_thin(mask, mm):
+        """Remove parts that a ball of this radius does not fit into, but keep the branches covered."""
+        ball = ndimage.distance_transform_edt(np.pad(mask, 1))[1:-1, 1:-1, 1:-1] > mm / VOXEL
+        return mask & ((ndimage.distance_transform_edt(~ball) <= mm / VOXEL) | (ndimage.distance_transform_edt(~branches) < 5 / VOXEL))
+
+    def even(mask, mm):
+        return ndimage.gaussian_filter(mask.astype(np.float32), mm / VOXEL) > 0.5
+
+    lungs = even(drop_thin(lungs, 14), 3)          # no knobs or tongues
+    lungs = even(drop_thin(lungs & ~heart, 7), 3)  # then the hollow, leaving the thinner lung beside the heart
+    lungs |= ndimage.distance_transform_edt(~branches) < 4 / VOXEL
     for side in (-1, 1):  # one piece per lung
         half = lungs & (X * side > 0)[:, :, None]
         lab, _ = ndimage.label(half)
@@ -188,6 +224,7 @@ def main(folder, out):
     top = upper(("RUL",), ("RML",), pts[right])
     lobe[right] = np.where(above, np.where(top, "RUL", "RML"), "RLL")
     lobe[~right] = np.where(upper(("LUL",), ("LLL",), pts[~right]), "LUL", "LLL")
+    lobe[(lobe == "LUL") & (pts[:, 0] < NOTCH + 6) & (pts[:, 1] > depth.mean() - 12) & (pts[:, 2] < level["third"])] = "LLL"  # behind the heart
 
     # ---- segments
     ids = list(SEGMENTS)
@@ -200,6 +237,12 @@ def main(folder, out):
         cost = np.stack([cKDTree(tree[s]).query(at)[0] for s in members])
         free = np.clip((np.stack([cKDTree(air[s]).query(at)[0] for s in members]) - 5) / 12, 0, 1)  # right beside its own branches a segment is never moved
         cost -= np.array([GAIN.get(s, 0) for s in members])[:, None] * free
+        if name == "LUL":  # from above: S3, S4, S5
+            outer = {s: air[s][np.linalg.norm(air[s], axis=1) > 75][:, 2] for s in ("LB4", "LB5")}
+            cost[members.index("LB3")] += 1.5 * np.maximum(outer["LB4"].mean() + 4 - at[:, 2], 0) * free[members.index("LB3")]
+            split = outer["LB4"].mean() - 28
+            cost[members.index("LB5")] += 1.5 * np.maximum(at[:, 2] - split, 0) * free[members.index("LB5")]
+            cost[members.index("LB4")] += 1.5 * np.maximum(np.maximum(split - at[:, 2], at[:, 2] - outer["LB4"].max() - 4), 0) * free[members.index("LB4")]
         basal = [s for s in members if s in SECTORS]
         if basal:
             b6 = tree[members[0]]

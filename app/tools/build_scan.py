@@ -30,7 +30,9 @@ TRUNKS = {"trachea": "Trachea", "right_main": "Right main bronchus", "right_uppe
           "intermedius": "Bronchus intermedius", "middle": "Middle lobe bronchus", "right_lower": "Right lower lobe bronchus",
           "right_basal": "Right basal trunk", "left_main": "Left main bronchus", "left_upper": "Left upper lobe bronchus",
           "upper_division": "Upper division bronchus", "lingular": "Lingular bronchus",
-          "left_lower": "Left lower lobe bronchus", "left_basal": "Left basal trunk"}
+          "left_lower": "Left lower lobe bronchus", "left_basal": "Left basal trunk",
+          "right_9_10": "Common stem of RB9 and RB10"}
+OPTIONAL = {"trachea", "right_9_10"}  # not every patient has this stem; the trachea needs no entry
 LOBES = {3: ("RB1", "RB2", "RB3"), 4: ("RB4", "RB5"), 5: ("RB6", "RB7", "RB8", "RB9", "RB10"),
          1: ("LB1+2", "LB3", "LB4", "LB5"), 2: ("LB6", "LB7+8", "LB9", "LB10")}
 UNNAMED = 200
@@ -117,7 +119,7 @@ def main(ct_file, airway_file, lobe_file, names_file, out):
         assert owner[i] not in start, f"{b['name']}: branch named twice"
         start[owner[i]] = b["name"] or "unnamed"
     given = [x for x in start.values() if x != "unnamed"]
-    assert set(given) == set(SEGMENTS + [t for t in TRUNKS if t != "trachea"])
+    assert set(SEGMENTS) | set(TRUNKS) - OPTIONAL <= set(given) <= set(SEGMENTS) | set(TRUNKS)
     assert all(given.count(s) == 1 for s in SEGMENTS), "a segment is named twice"
     check = names["check"]
     assert check is None or (check["by"] and check["date"] and set(check["confirmed"]) <= set(SEGMENTS)
@@ -216,7 +218,7 @@ def main(ct_file, airway_file, lobe_file, names_file, out):
     meta = dict(id=names["id"], title=names["title"], role=names["role"], source=names["source"], check=names["check"],
                 size=list(vol.shape), spacing=[round(float(size[0]), 4), round(float(size[1]), 4), SLICE],
                 carina=np.round(grid(carina)[0], 1).tolist(),
-                trunks=[dict(id=t, code=code[t], label=v) for t, v in TRUNKS.items()], segments=segments)
+                trunks=[dict(id=t, code=code[t], label=v) for t, v in TRUNKS.items() if t == "trachea" or t in given], segments=segments)
     (out / "meta.json").write_text(json.dumps(meta, separators=(",", ":")))
     print(names["id"], vol.shape, {f.name: f"{f.stat().st_size / 1e6:.1f} MB" for f in out.iterdir()})
 

@@ -5,3 +5,4 @@ scans/
 __pycache__/
 *.pyc
 node_modules/
+private/

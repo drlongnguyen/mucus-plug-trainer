@@ -69,6 +69,74 @@ class LungsTest(unittest.TestCase):
         return {SEGS[i]: ((who == i).mean(), p[who == i].mean(0)) for i in np.unique(who)}
 
     # The arrangement in anatomical atlases (checked against Netter's plates of the bronchopulmonary segments)
+    # For each view: segments that must be seen, and the most that any other segment may show.
+    ATLAS = {
+        ("front", "R"): ((Z, 1), "1 3 4 5 8", 0.12), ("front", "L"): ((Z, 1), "1_2 3 4 5 7_8", 0.16),
+        ("back", "R"): ((Z, -1), "1 2 6 9 10", 0.08), ("back", "L"): ((Z, -1), "1_2 6 9 10", 0.08),
+        ("outer side", "R"): ((X, -1), "1 2 3 4 5 6 8 9", 0.12), ("outer side", "L"): ((X, 1), "1_2 3 4 5 6 7_8 9", 0.12),
+        ("inner side", "R"): ((X, 1), "1 3 5 6 7 10", 0.07), ("inner side", "L"): ((X, -1), "1_2 3 4 5 6 7_8 10", 0.07),
+    }
+
+    def test_every_segment_is_where_the_atlas_shows_it(self):
+        wrong = []
+        for (view, side), (direction, names, most) in self.ATLAS.items():
+            share = {s: v[0] for s, v in self.seen(direction, side).items()}
+            listed = [f"{side}B{n}" for n in names.split()]
+            wrong += [f"{view}: {s} hardly seen ({share.get(s, 0):.0%})" for s in listed if share.get(s, 0) < 0.04]
+            wrong += [f"{view}: {s} should not be seen much ({v:.0%})" for s, v in share.items() if s not in listed and v > most]
+        self.assertEqual(wrong, [])
+
+    def test_right_s8_reaches_the_base_in_front_of_s9(self):
+        r = self.seen((X, -1), "R")
+        self.assertGreater(r["RB8"][0], 1.3 * r["RB9"][0])
+        low = {s: np.percentile(self.lungs[f"region_{s}"].vertices[:, Y], 2) for s in ("RB8", "RB9")}
+        self.assertLess(low["RB8"] - low["RB9"], 15, low)
+
+    def test_left_s4_lies_between_s3_and_s5_in_front(self):
+        f = self.seen((Z, 1), "L")
+        self.assertGreater(f["LB3"][1][Y], f["LB4"][1][Y] + 15)
+        self.assertGreater(f["LB4"][1][Y], f["LB5"][1][Y] + 10)
+        self.assertGreater(np.percentile(self.lungs["region_LB3"].vertices[:, Y], 3), -66, "S3 does not run down beside S5")
+        p = self.lungs["region_LB4"].triangles_center
+        p = p[p[:, Z] > 35]
+        inner = np.abs(p[:, X]).argmin()
+        self.assertLess(np.abs(p[inner, X]) - self.inner_edge("L", p[inner, Y], True), 10, "S4 reaches the inner border in front")
+
+    def inner_edge(self, side, y, front):
+        """Distance from the midline to one lung at height y, in front (or behind) of the middle of the heart."""
+        v = np.vstack([self.lungs[f"region_{s}"].triangles_center for s in SEGS if s[0] == side])
+        v = v[(np.abs(v[:, Y] - y) < 5) & ((v[:, Z] > 45) == front)]
+        return np.abs(v[:, X]).min()
+
+    def test_the_left_lung_leaves_a_notch_for_the_heart(self):
+        # about 3.5 cm to the side at the 4th costal cartilage, curving back by the 6th (Elsevier, left lung)
+        above, notch = self.inner_edge("L", 15, True), max(self.inner_edge("L", y, True) for y in range(-85, -35, 10))
+        self.assertLess(above, 22)
+        self.assertTrue(30 < notch < 60, notch)
+        self.assertLess(max(self.inner_edge("R", y, True) for y in range(-75, -35, 10)), 30, "the right lung has no such notch")
+
+    def test_the_lingula_does_not_reach_in_behind_the_heart(self):
+        for s in ("LB4", "LB5"):
+            p = self.lungs[f"region_{s}"].triangles_center
+            behind = p[(p[:, X] < 36) & (p[:, Z] < 35) & (p[:, Y] < -35)]
+            self.assertLess(len(behind) / len(p), 0.02, s)
+
+    def hollow(self, side):
+        """Depth of the heart's hollow in the inner side: how far the surface lies behind its own rim."""
+        sign = 1 if side == "R" else -1
+        m = trimesh.util.concatenate([self.lungs[f"region_{s}"] for s in SEGS if s[0] == side])
+        z, y = np.meshgrid(np.arange(-70, 100, 5), np.arange(-95, -25, 5))
+        o = np.column_stack([np.full(z.size, 0.0), y.ravel(), z.ravel()])
+        p, i, _ = m.ray.intersects_location(o, np.tile([-sign, 0, 0.0], (len(o), 1)), multiple_hits=False)
+        x = np.abs(p[:, 0])
+        return np.percentile(x, 90) - np.percentile(x, 10)
+
+    def test_the_heart_leaves_a_hollow_in_both_lungs_deeper_on_the_left(self):
+        left, right = self.hollow("L"), self.hollow("R")
+        self.assertGreater(left, 40)
+        self.assertGreater(right, 12)
+        self.assertGreater(left, right + 8)
+
     def test_seen_from_the_side(self):
         r, l = self.seen((X, -1), "R"), self.seen((X, 1), "L")
         for s in ("RB2", "RB3", "RB4", "RB6", "RB8", "RB9"):

@@ -188,7 +188,7 @@ class CtTest(Browser):
         self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
         self.page.get_by_role("radio", name="Find", exact=True).check()
         ask = self.page.locator("#ctpanel").get_attribute("data-ask")
-        self.assertNotIn(ask, ("RB7", "RB8", "RB9", "RB10"))
+        self.assertNotIn(ask, ("RB9", "RB10"))
         self.click_voxel(self.seg(ask)["points"][0])
         self.page.get_by_role("button", name="This is it").click()
         self.assertTrue(self.page.get_by_label("Show segments").is_enabled())
@@ -204,7 +204,7 @@ class CtTest(Browser):
     def test_progress_says_which_segments_are_not_tested(self):
         self.seed_one()
         self.tab("Progress")
-        self.page.get_by_text("RB7, RB8, RB9, RB10 are not tested").wait_for(timeout=5000)
+        self.page.get_by_text("RB9, RB10 are not tested").wait_for(timeout=5000)
 
     def test_ct_works_without_the_segment_file(self):
         self.page.route("**/segments.gz", lambda r: r.fulfill(status=404))
@@ -220,8 +220,7 @@ class CtTest(Browser):
         self.ct("Test scan")
         text = self.page.locator("#ctpanel").inner_text()
         self.assertIn("checked by a reviewer", text)
-        self.assertIn("RB7, RB8, RB9, RB10", text)
-        self.assertNotIn("reviewer was unsure", text)
+        self.assertIn("The reviewer was unsure about RB9, RB10", text)
         self.assertTrue(self.page.get_by_role("radio", name="Find", exact=True).is_enabled())
 
     def test_enter_submits_after_a_click(self):
