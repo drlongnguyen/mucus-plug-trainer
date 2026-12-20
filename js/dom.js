@@ -1,5 +1,5 @@
 import { SEGMENTS, LOBES } from './segments.js';
-import { LOBE_COLOURS } from './scene.js';
+import { LOBE_COLOURS } from './colours.js';
 
 export const $ = s => document.querySelector(s);
 export const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/controls/OrbitControls.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { SEGMENTS, nodeId } from './segments.js';
+import { LOBE_COLOURS, SEGMENT_COLOURS } from './colours.js';
 
-export const LOBE_COLOURS = { RUL: '#58a6e0', RML: '#e8b44a', RLL: '#5dbb93', LUL: '#d98cb3', LLL: '#d9794f' };
 const TRUNK = '#8b949c', PLAIN = '#aab2b8', FADED = '#4a5259';
 const VIEWS = { front: [0, 0, 1], back: [0, 0, -1], right: [-1, 0, 0], left: [1, 0, 0] };
 const TRUNK_NAMES = { trunk_trachea: 'Trachea', trunk_right: 'Right main bronchus, bronchus intermedius and lobar bronchi', trunk_left: 'Left main bronchus and lobar bronchi',
@@ -27,33 +27,33 @@ export async function createScene(box, { onPick, onHover }) {
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
 
-  const { scene: model } = await new GLTFLoader().loadAsync('data/model.glb');
-  const airways = {}, regions = {}, targets = [], centre = {};
-  model.updateMatrixWorld(true);
-  model.traverse(m => {
-    if (!m.isMesh) return;
-    const name = m.name || m.parent.name;
-    if (name.startsWith('region_')) {
-      m.material = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.22, depthWrite: false });
-      m.visible = false;
-      regions[name.slice(7)] = m;
-      return;
+  // Two shapes: "bronchi" (the model tree) and "lungs" (18 segments and bronchi of one CT patient, loaded when first asked for)
+  const FILES = { bronchi: 'data/model.glb', lungs: 'data/lungs.glb' }, shapes = {};
+  const byNode = new Map(SEGMENTS.map(s => [nodeId(s.id), s]));
+  async function load(name) {
+    const { scene: model } = await new GLTFLoader().loadAsync(FILES[name]);
+    const shape = { name, model, tubes: [], regions: [], centre: {} };
+    model.updateMatrixWorld(true);
+    model.traverse(m => {
+      if (!m.isMesh) return;
+      const node = m.name || m.parent.name, s = byNode.get(node.replace(/^(airway|region)_/, ''));
+      m.userData = { node, id: s?.id };
+      m.material = new THREE.MeshStandardMaterial({ roughness: node.startsWith('region_') ? 0.85 : 0.65 });
+      (node.startsWith('region_') ? shape.regions : shape.tubes).push(m);
+    });
+    shape.targets = name === 'lungs' ? shape.regions : shape.tubes;
+    for (const m of shape.targets) if (m.userData.id) {
+      const middle = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+      shape.centre[m.userData.id] = name === 'lungs' ? middle : farthestPoint(m, new THREE.Vector3()).lerp(middle, 0.35);
     }
-    m.material = new THREE.MeshStandardMaterial({ roughness: 0.65 });
-    targets.push(m);
-    m.userData.node = name;
-    if (name.startsWith('airway_')) airways[name.slice(7)] = m;
-  });
-  scene.add(model);
-  for (const s of SEGMENTS) {
-    s.node = nodeId(s.id);
-    airways[s.node].userData.id = s.id;
-    const b = new THREE.Box3().setFromObject(airways[s.node]);
-    centre[s.id] = farthestPoint(airways[s.node], new THREE.Vector3(0, 0, 0)).lerp(b.getCenter(new THREE.Vector3()), 0.35);
+    const bounds = new THREE.Box3();
+    [...shape.targets, ...shape.tubes].forEach(m => bounds.expandByObject(m));
+    shape.middle = bounds.getCenter(new THREE.Vector3());
+    shape.size = bounds.getSize(new THREE.Vector3());
+    return shape;
   }
-  const bounds = new THREE.Box3();
-  targets.forEach(t => bounds.expandByObject(t));
-  const middle = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
+  let now = shapes.bronchi = await load('bronchi'), wanted = 'bronchi';
+  scene.add(now.model);
 
   // ---- drawing, only when something changed
   let queued = false, labels = [];
@@ -66,7 +66,9 @@ export async function createScene(box, { onPick, onHover }) {
 
   function placeLabels() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
+    const fromSide = Math.abs(camera.position.x - controls.target.x) > 0.8 * camera.position.distanceTo(controls.target);
     for (const { el, at } of labels) {
+      if (el.classList.contains('side')) el.hidden = fromSide; // R and L would both land in the middle
       const p = at.clone().project(camera);
       const x = (p.x + 1) / 2 * w, y = (1 - p.y) / 2 * h;
       const half = el.offsetWidth / 2 + 4;
@@ -83,9 +85,11 @@ export async function createScene(box, { onPick, onHover }) {
     labels.push(item);
     return item;
   }
-  const sideX = size.x / 2 + 12;
-  addLabel('R', new THREE.Vector3(-sideX, middle.y + size.y * 0.3, 0), 'side', 'side-R').el.title = "Patient's right";
-  addLabel('L', new THREE.Vector3(sideX, middle.y + size.y * 0.3, 0), 'side', 'side-L').el.title = "Patient's left";
+  const sides = [addLabel('R', new THREE.Vector3(), 'side', 'side-R'), addLabel('L', new THREE.Vector3(), 'side', 'side-L')];
+  function placeSides() {
+    sides.forEach(({ at }, i) => at.set((i ? 1 : -1) * (now.size.x / 2 + 12), now.middle.y + now.size.y * 0.3, 0));
+  }
+  placeSides();
 
   function resize() {
     const w = box.clientWidth, h = box.clientHeight;
@@ -97,9 +101,11 @@ export async function createScene(box, { onPick, onHover }) {
   }
   new ResizeObserver(resize).observe(box);
 
+  let viewName = 'front';
   function setView(name) {
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const width = Math.max(size.x, size.z) + 40, height = size.y + 24;
+    viewName = name;
+    const { size, middle } = now, width = Math.max(size.x, size.z) + 40, height = size.y + 24;
     const d = Math.max(height / 2 / half, width / 2 / half / camera.aspect) + size.z / 2;
     controls.target.copy(middle);
     camera.position.copy(middle).addScaledVector(new THREE.Vector3(...VIEWS[name]), d);
@@ -118,7 +124,7 @@ export async function createScene(box, { onPick, onHover }) {
       for (let k = 0; k < (d ? 8 : 1); k++) {
         const x = e.clientX - r.left + d * Math.cos(k * Math.PI / 4), y = e.clientY - r.top + d * Math.sin(k * Math.PI / 4);
         ray.setFromCamera(point.set(x / r.width * 2 - 1, 1 - y / r.height * 2), camera);
-        const hit = ray.intersectObjects(targets, false)[0]?.object.userData;
+        const hit = ray.intersectObjects(now.targets, false)[0]?.object.userData;
         if (hit?.id) return { kind: 'segment', id: hit.id };
         if (hit) trunk ??= { kind: 'trunk', name: TRUNK_NAMES[hit.node] };
       }
@@ -141,29 +147,44 @@ export async function createScene(box, { onPick, onHover }) {
   canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerleave', () => onHover(null));
 
-  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest. region: segment id. */
-  function show({ colours, marks = [], fade = false, region = null }) {
-    const marked = new Map(marks.map(m => [m.id, m]));
-    for (const t of targets) {
-      const id = t.userData.id, s = SEGMENTS.find(x => x.id === id);
+  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest; grey: lung segments without a colour. */
+  function show({ colours, marks = [], fade = false, grey = [] }) {
+    const marked = new Map(marks.map(m => [m.id, m])), lungs = now.name === 'lungs';
+    for (const t of now.tubes) {
+      const id = t.userData.id, s = byNode.get(id && nodeId(id)), strong = marked.get(id);
       const normal = !s ? TRUNK : colours === 'lobe' ? LOBE_COLOURS[s.lobe] : PLAIN;
-      t.material.color.set(marked.get(id)?.colour ?? (fade && s ? FADED : normal));
-      t.material.emissive.set(marked.has(id) ? marked.get(id).colour : '#000000');
+      t.material.color.set(strong?.colour ?? (fade && s ? FADED : normal));
+      t.material.emissive.set(strong?.colour ?? '#000000');
       t.material.emissiveIntensity = 0.25;
+      t.visible = !lungs || !s || Boolean(strong); // inside the lungs, show the trunks and the chosen bronchus only
     }
-    for (const s of SEGMENTS) {
-      const m = regions[s.node];
-      m.visible = s.id === region;
-      m.material.color.set(LOBE_COLOURS[s.lobe]);
+    for (const m of now.regions) { // nothing chosen: solid lungs; otherwise the chosen one is clear and the rest are ghosts
+      const strong = marked.has(m.userData.id);
+      m.material.color.set(grey.includes(m.userData.id) ? '#8c9196' : SEGMENT_COLOURS[m.userData.id]);
+      m.material.transparent = fade;
+      m.material.opacity = !fade ? 1 : strong ? 0.5 : 0.07;
+      m.material.depthWrite = !fade;
+      m.material.needsUpdate = true;
     }
     labels = labels.filter(l => l.el.classList.contains('side') || (l.el.remove(), false));
-    for (const m of marks) if (m.text) addLabel(m.text, centre[m.id], 'mark').el.style.borderColor = m.colour;
+    for (const m of marks) if (m.text) addLabel(m.text, now.centre[m.id], 'mark').el.style.borderColor = m.colour;
     draw();
+  }
+
+  async function setShape(name) {
+    wanted = name;
+    shapes[name] ??= await load(name);
+    if (wanted !== name || now === shapes[name]) return;
+    scene.remove(now.model);
+    now = shapes[name];
+    scene.add(now.model);
+    placeSides();
+    setView(viewName);
   }
 
   resize();
   setView('front');
-  return { show, setView };
+  return { show, setView, setShape, get shape() { return now.name; } };
 }
 
 function farthestPoint(mesh, from) {

@@ -27,7 +27,12 @@
       <button data-view="front">Front</button><button data-view="back">Back</button>
       <button data-view="right" title="From the patient's right">Right</button><button data-view="left" title="From the patient's left">Left</button>
     </div>
-    <label id="territory"><input type="checkbox" checked> Show segment territory (approximate)</label>
+    <fieldset id="shape"><legend>Show</legend>
+      <label><input type="radio" name="shape" value="bronchi" checked> Bronchi</label>
+      <label><input type="radio" name="shape" value="lungs"> Lungs</label>
+    </fieldset>
+    <p id="shapenote" hidden>Lungs and bronchi of one real patient, from CT. Lobe borders were found by software and follow the visible fissures; borders between segments in a lobe are estimated. Grey: name in doubt.</p>
+    <p id="shapeproblem" role="status" hidden></p>
     <div id="tip" hidden></div>
   </section>
   <aside>
@@ -71,8 +76,11 @@
           <label><input type="radio" name="window" value="lung" checked> Lung</label>
           <label><input type="radio" name="window" value="mediastinum"> Soft tissue</label>
           <label><input type="checkbox" id="outline"> Show airways</label>
+          <label><input type="checkbox" id="fill"> Show segments</label>
         </fieldset>
         <div class="row"><button id="ctin">Zoom in</button><button id="ctout">Zoom out</button><button id="ctreset">Reset view</button></div>
+        <p id="fillwhy" class="check" hidden></p>
+        <p id="here" role="status" hidden></p>
         <div id="ctpanel"></div>
         <div id="ctlist"></div>
         <p id="ctsource" class="check"></p>
@@ -81,6 +89,6 @@
   </section>
   <section id="progress" hidden></section>
 </main>
-<footer>3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. For learning only, not for clinical use.</footer>
+<footer>3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. Lungs and CT: <a href="https://doi.org/10.5281/zenodo.10069289" target="_blank" rel="noopener">AeroPath</a>, CC BY 4.0, adapted. For learning only, not for clinical use.</footer>
 </body>
 </html>
