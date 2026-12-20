@@ -1,0 +1,197 @@
+import { SEGMENTS, LOBES, TEXT_CHECKED, byId, label } from './segments.js';
+import { pickNext, makeAnswer, stats } from './quiz.js';
+import { createStore, browserFetch } from './store.js';
+import { createScene, LOBE_COLOURS } from './scene.js';
+
+const $ = s => document.querySelector(s);
+const ASKED = '#ffd65c', RIGHT = '#6fd08c', WRONG = '#f07f78', CHOSEN = '#ffffff';
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+let tab = 'explore', selected = null, view = null;
+const quiz = { seg: null, answered: false };
+// On this Mac a small local program saves answers to a file. Online there is none, so the browser keeps them.
+const online = !['127.0.0.1', 'localhost'].includes(location.hostname);
+const store = createStore({ onChange: showUnsaved, ...(online && { fetch: browserFetch({
+  getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }) }) });
+const choice = name => $(`input[name=${name}]:checked`).value;
+
+// ---- lists of segments, grouped by lobe
+function segmentButtons(box, side, onClick) {
+  box.replaceChildren(...LOBES.filter(l => side === 'all' || l.side === side).map(lobe => {
+    const group = el('section', {}, el('h3', { textContent: lobe.name }),
+      ...SEGMENTS.filter(s => s.lobe === lobe.id).map(s => {
+        const b = el('button', { onclick: () => onClick(s.id) }, el('b', { textContent: s.id }), ` ${s.name}`);
+        b.dataset.id = s.id;
+        return b;
+      }));
+    group.style.setProperty('--lobe', LOBE_COLOURS[lobe.id]);
+    return group;
+  }));
+}
+
+// ---- Explore
+function select(id) {
+  selected = id;
+  for (const b of $('#list').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === id);
+  if (!id) {
+    $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch on the tree, or choose a segment below. Drag to rotate, scroll to zoom. Click the background to see all lobes in colour again.' }));
+  } else {
+    const s = byId(id);
+    const near = el('dd', { className: 'near' }, ...s.neighbours.map(n => el('button', { textContent: label(n), onclick: () => select(n) })));
+    $('#card').replaceChildren(
+      el('h2', {}, el('b', { textContent: s.id }), ` ${s.name}`),
+      el('dl', {},
+        el('dt', { textContent: 'Lobe' }), el('dd', { textContent: LOBES.find(l => l.id === s.lobe).name }),
+        el('dt', { textContent: 'Arises from' }), el('dd', { textContent: s.parent }),
+        el('dt', { textContent: 'Neighbouring segments (some lie across a fissure)' }), near,
+        el('dt', { textContent: 'Common variants' }), el('dd', { textContent: s.variants })),
+      el('p', { className: 'check', textContent: TEXT_CHECKED ? `Text checked by ${TEXT_CHECKED}.` : 'Draft text, not yet checked by a radiologist.' }));
+  }
+  paint();
+}
+
+// ---- Quiz
+function ask() {
+  const mode = choice('mode'), scope = choice('scope');
+  quiz.seg = pickNext(store.history, { mode, scope, last: quiz.seg });
+  quiz.answered = false;
+  $('#question').dataset.ask = quiz.seg;
+  $('#question').replaceChildren(...(mode === 'name'
+    ? ['Which segment does the ', el('mark', { textContent: 'yellow branch' }), ' supply?']
+    : ['Click the bronchus of ', el('strong', { textContent: label(quiz.seg) }), '.']));
+  $('#feedback').replaceChildren();
+  $('#next').hidden = true;
+  $('#answers').hidden = mode === 'find';
+  segmentButtons($('#answers'), scope, answer);
+  paint();
+}
+
+function answer(given) {
+  if (quiz.answered) return;
+  quiz.answered = true;
+  const a = makeAnswer({ mode: choice('mode'), seg: quiz.seg, given, scope: choice('scope') });
+  quiz.given = given;
+  store.add(a);
+  $('#feedback').replaceChildren(a.correct
+    ? el('p', { className: 'right', textContent: `Right: ${label(a.seg)}.` })
+    : el('p', { className: 'wrong', textContent: choice('mode') === 'name'
+      ? `Not quite. The branch is ${label(a.seg)}; you chose ${label(given)}. Both are shown on the tree.`
+      : `Not quite. You clicked ${label(given)}. ${label(a.seg)} is shown in green.` }));
+  for (const b of $('#answers').querySelectorAll('button')) {
+    b.disabled = true;
+    if (b.dataset.id === a.seg) b.classList.add('right');
+    else if (b.dataset.id === given) b.classList.add('wrong');
+  }
+  $('#next').hidden = false;
+  $('#next').focus();
+  paint();
+}
+
+// ---- Progress
+function showProgress() {
+  const { perSegment, last40, ready } = stats(store.history);
+  const box = $('#progress');
+  const notes = store.skipped
+    ? [el('p', { className: 'note', textContent: `${store.skipped} damaged line${store.skipped > 1 ? 's' : ''} in the progress file could not be read. The other answers are kept.` })] : [];
+  if (!store.history.length) {
+    box.replaceChildren(el('h2', { textContent: 'Progress' }), ...notes, el('p', { textContent: 'No answers yet. Start a quiz and your results will appear here.' }));
+    return;
+  }
+  const anyWeak = Object.values(perSegment).some(s => s.name.weak || s.find.weak);
+  const bar = el('div', { className: 'bar' }, el('i'), el('u'));
+  bar.firstChild.style.width = `${last40.pct ?? 0}%`;
+  const cell = c => el('td', { className: c.weak ? 'weak' : '' },
+    c.n ? `${c.correct}/${c.n}` : 'not tried');
+  box.replaceChildren(
+    el('h2', { textContent: 'Last 40 questions' }), ...notes,
+    el('p', { className: 'score' }, el('b', { textContent: last40.pct === null ? 'No result yet' : `${last40.pct}%` }),
+      ` ${last40.correct} of ${last40.n} right. Target: 90% over 40 questions.`),
+    bar,
+    el('p', { textContent: ready ? 'Target reached. You are ready for stage 2, tracing airways on CT.'
+      : last40.n < 40 ? `${40 - last40.n} more question${last40.n === 39 ? '' : 's'} with “All 18” to complete the set.` : `Keep going.${anyWeak ? ' The segments marked below need the most practice.' : ''}` }),
+    el('p', { className: 'note', textContent: 'Only questions with “All 18” count here. Segments you get wrong are asked more often, so this result is a little harder than a random test.' }),
+    el('h2', { textContent: 'By segment, all answers' }),
+    el('table', {},
+      el('thead', {}, el('tr', {}, ...['Segment', 'Name the branch', 'Find the branch'].map(t => el('th', { textContent: t })))),
+      el('tbody', {}, ...SEGMENTS.map(s => el('tr', {}, el('th', { scope: 'row' }, el('b', { textContent: s.id }), ` ${s.name}`),
+        cell(perSegment[s.id].name), cell(perSegment[s.id].find))))));
+}
+
+// ---- shared
+function paint() {
+  if (!view) return;
+  if (tab === 'explore') {
+    view.show({ colours: 'lobe', fade: Boolean(selected), region: $('#territory input').checked ? selected : null,
+      marks: selected ? [{ id: selected, colour: CHOSEN, text: label(selected) }] : [] });
+  } else if (tab === 'quiz') {
+    const marks = [];
+    if (quiz.answered) {
+      marks.push({ id: quiz.seg, colour: RIGHT, text: label(quiz.seg) });
+      if (quiz.given !== quiz.seg) marks.push({ id: quiz.given, colour: WRONG, text: label(quiz.given) });
+    } else if (choice('mode') === 'name') marks.push({ id: quiz.seg, colour: ASKED });
+    view.show({ colours: 'plain', marks });
+  }
+}
+
+function showTab(name) {
+  tab = document.body.dataset.tab = name;
+  for (const b of document.querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', b.dataset.tab === name);
+  $('#explore').hidden = name !== 'explore';
+  $('#quiz').hidden = name !== 'quiz';
+  $('#progress').hidden = name !== 'progress';
+  $('#view').hidden = $('aside').hidden = name === 'progress';
+  $('#territory').hidden = name !== 'explore';
+  $('#tip').hidden = true;
+  if (name === 'progress') showProgress();
+  else if (name === 'quiz' && (!quiz.seg || quiz.answered)) ask();
+  else paint();
+}
+
+function showUnsaved() {
+  const n = store.unsaved;
+  $('#unsaved').hidden = !n;
+  $('#unsaved').textContent = n ? `${n} answer${n > 1 ? 's' : ''} not saved yet. ${online ? 'This browser does not allow saving, for example in a private window. Your results will be lost when you close this page.' : 'Open “Start Trainer” again and keep this page open; they will be saved automatically.'}` : '';
+}
+setInterval(() => { if (store.unsaved) store.retry(); }, 5000);
+addEventListener('beforeunload', e => { if (store.unsaved) e.preventDefault(); });
+
+function onPick(hit) {
+  if (tab === 'explore') { if (hit.kind !== 'trunk') select(hit.id ?? null); return; }
+  if (choice('mode') !== 'find' || quiz.answered) return;
+  if (hit.kind === 'segment') answer(hit.id);
+  else if (hit.kind === 'trunk') $('#feedback').replaceChildren(el('p', { textContent: `That is part of: ${hit.name}. Go further out, to a segmental branch.` }));
+  else $('#feedback').replaceChildren(el('p', { textContent: 'No branch there. Rotate or zoom if you need to, then click a segmental branch.' }));
+}
+
+function onHover(hit, e) {
+  const tip = $('#tip');
+  tip.hidden = tab !== 'explore' || !hit || hit.kind === 'none';
+  if (tip.hidden) return;
+  tip.textContent = hit.kind === 'segment' ? label(hit.id) : hit.name;
+  const r = $('#view').getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  tip.style.left = `${Math.min(x + 14, r.width - tip.offsetWidth - 6)}px`;
+  tip.style.top = `${Math.max(y - 34, 6)}px`;
+}
+
+async function start() {
+  for (const b of document.querySelectorAll('[role=tab]')) b.onclick = () => showTab(b.dataset.tab);
+  for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => view?.setView(b.dataset.view);
+  for (const i of document.querySelectorAll('#quiz input')) i.onchange = ask;
+  $('#territory input').onchange = paint;
+  $('#next').onclick = ask;
+  if (online) $('footer').append(' Your quiz answers are saved only in this browser.');
+  segmentButtons($('#list'), 'all', select);
+  select(null);
+  try {
+    await store.load();
+    view = await createScene($('#view'), { onPick, onHover });
+    $('#loading').remove();
+    paint();
+    document.body.dataset.ready = 'true';
+  } catch (e) {
+    console.error(e);
+    $('#loading').textContent = `The trainer could not start: ${e.message}. ${online ? 'Reload the page' : 'Close this page, open “Start Trainer” again'}, and use an up-to-date Chrome or Safari.`;
+  }
+}
+start();

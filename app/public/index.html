@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mucus Plug Trainer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body data-tab="explore">
+<header>
+  <h1>Mucus Plug Trainer</h1>
+  <span class="stage">Stage 1: the map</span>
+  <nav role="tablist" aria-label="Screens">
+    <button role="tab" data-tab="explore" aria-selected="true">Explore</button>
+    <button role="tab" data-tab="quiz" aria-selected="false">Quiz</button>
+    <button role="tab" data-tab="progress" aria-selected="false">Progress</button>
+  </nav>
+</header>
+<p id="unsaved" role="status" hidden></p>
+<main>
+  <section id="view" aria-label="3D bronchial tree">
+    <p id="loading">Loading the bronchial tree…</p>
+    <div class="views" role="group" aria-label="View from">
+      <button data-view="front">Front</button><button data-view="back">Back</button>
+      <button data-view="right" title="From the patient's right">Right</button><button data-view="left" title="From the patient's left">Left</button>
+    </div>
+    <label id="territory"><input type="checkbox" checked> Show segment territory (approximate)</label>
+    <div id="tip" hidden></div>
+  </section>
+  <aside>
+    <div id="explore">
+      <div id="card"></div>
+      <div id="list"></div>
+    </div>
+    <div id="quiz" hidden>
+      <fieldset><legend>Question type</legend>
+        <label><input type="radio" name="mode" value="name" checked> Name the branch</label>
+        <label><input type="radio" name="mode" value="find"> Find the branch</label>
+      </fieldset>
+      <fieldset><legend>Segments</legend>
+        <label><input type="radio" name="scope" value="all" checked> All 18</label>
+        <label><input type="radio" name="scope" value="right"> Right lung</label>
+        <label><input type="radio" name="scope" value="left"> Left lung</label>
+      </fieldset>
+      <p id="question"></p>
+      <div id="feedback" role="status"></div>
+      <button id="next" hidden>Next</button>
+      <div id="answers"></div>
+    </div>
+  </aside>
+  <section id="progress" hidden></section>
+</main>
+<footer>3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. For learning only, not for clinical use.</footer>
+</body>
+</html>

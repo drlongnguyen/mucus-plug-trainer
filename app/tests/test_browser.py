@@ -1,0 +1,330 @@
+"""Drives the real app in Chrome. Run: ~/.venvs/office/bin/python app/tests/test_browser.py [--shots DIR]"""
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+PORT = 18790
+URL = f"http://127.0.0.1:{PORT}/"
+SHOTS = Path(sys.argv.pop(sys.argv.index("--shots") + 1)) if "--shots" in sys.argv else None
+if SHOTS:
+    sys.argv.remove("--shots")
+
+
+class BrowserTest(unittest.TestCase):
+    spots = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(channel="chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.file = Path(self.tmp.name) / "answers.jsonl"
+        self.server = None
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(self.stop_server)  # runs even when setUp fails
+        self.start_server()
+        self.page = self.browser.new_page(viewport={"width": 1440, "height": 900})
+        self.addCleanup(self.page.close)
+        self.errors, self.outside = [], []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
+        self.page.on("request", lambda r: self.outside.append(r.url) if not r.url.startswith((URL, "data:", "blob:")) else None)
+        self.open()
+
+    def start_server(self):
+        self.server = subprocess.Popen([sys.executable, str(ROOT / "app/server.py"), "--port", str(PORT), "--progress",
+                                        str(self.file), "--no-open"], stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True)
+        self.server.stdout.readline()
+
+    def stop_server(self):
+        if self.server:
+            self.server.terminate()
+            self.server.communicate()
+            self.server = None
+
+    def open(self):
+        self.page.goto(URL)
+        self.page.wait_for_selector("body[data-ready='true']", timeout=30000)
+
+    def saved(self):
+        return [json.loads(x) for x in self.file.read_text().splitlines()] if self.file.exists() else []
+
+    def wait_saved(self, n):
+        for _ in range(60):
+            if len(self.saved()) == n:
+                return self.saved()
+            time.sleep(0.05)
+        self.fail(f"expected {n} saved answers, found {len(self.saved())}")
+
+    def shot(self, name):
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            self.page.screenshot(path=str(SHOTS / f"{name}.png"))
+
+    def tab(self, name):
+        self.page.get_by_role("tab", name=name).click()
+
+    def find_spots(self):
+        """Hover over the tree in Explore and note where each branch shows its name."""
+        if BrowserTest.spots is None:
+            box, seen = self.page.locator("#view canvas").bounding_box(), {}
+            tip = self.page.locator("#tip")
+            for iy in range(10, 95, 2):
+                for ix in range(4, 97, 1):
+                    x, y = box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100
+                    self.page.mouse.move(x, y)
+                    if tip.is_visible():
+                        seen.setdefault(tip.inner_text().split(" ")[0], []).append((x, y))
+            BrowserTest.spots = {k: v[len(v) // 2] for k, v in seen.items()}
+        return BrowserTest.spots
+
+    def start_quiz(self, mode, scope="All 18"):
+        self.tab("Quiz")
+        self.page.get_by_role("radio", name=mode).check()
+        self.page.get_by_role("radio", name=scope).check()
+
+    def asked(self):
+        return self.page.locator("#question").get_attribute("data-ask")
+
+    def find_until(self, want):
+        """Skip through Find questions until `want` is asked; answers along the way are right."""
+        for _ in range(200):
+            if self.asked() == want:
+                return
+            x, y = self.spots.get(self.asked()) or self.spots["RB3"]
+            self.page.mouse.click(x, y)
+            self.page.get_by_role("button", name="Next").click()
+        self.fail(f"{want} was never asked")
+
+    # ---- Explore
+
+    def test_opens_cleanly_and_offline(self):
+        self.shot("1-explore")
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.outside, [])
+        self.assertIn("BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+                      self.page.locator("body").inner_text())
+
+    def test_choosing_a_segment_shows_its_card(self):
+        self.page.locator("#list").get_by_role("button", name="RB6 superior").click()
+        card = self.page.locator("#card").inner_text()
+        for text in ("RB6", "superior", "Right lower lobe", "Right lower lobe bronchus", "RB10 posterior basal",
+                     "subsuperior", "not yet checked by a radiologist"):
+            self.assertIn(text, card)
+        self.assertIn("approximate", self.page.locator("#view").inner_text().lower())
+        self.shot("2-explore-RB6")
+
+    def test_clicking_the_tree_selects_the_branch(self):
+        spots = self.find_spots()
+        self.assertGreaterEqual(len([s for s in spots if s != "Trachea"]), 14, sorted(spots))
+        self.page.mouse.click(*spots["LB3"])
+        self.assertIn("LB3 anterior", self.page.locator("#card").inner_text())
+
+    def test_clicking_the_background_brings_all_lobes_back(self):
+        self.page.locator("#list").get_by_role("button", name="RB6 superior").click()
+        box = self.page.locator("#view canvas").bounding_box()
+        self.page.mouse.click(box["x"] + 20, box["y"] + box["height"] / 2)
+        self.assertIn("Click a branch", self.page.locator("#card").inner_text())
+        self.assertEqual(self.page.locator("#list [aria-pressed=true]").count(), 0)
+
+    def test_bronchus_intermedius_is_named(self):
+        self.find_spots()
+        self.page.mouse.move(*self.spots["Right"])
+        self.assertIn("bronchus intermedius", self.page.locator("#tip").inner_text())
+
+    def test_patient_right_is_on_the_left_of_the_screen_from_the_front(self):
+        spots = self.find_spots()
+        self.assertLess(spots["RB3"][0], spots["LB3"][0])
+        self.page.get_by_role("button", name="Back", exact=True).click()
+        self.page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")  # let it redraw
+        self.shot("8-back")
+        r, l = (self.page.locator(f"#side-{s}").bounding_box()["x"] for s in "RL")
+        self.assertGreater(r, l)
+
+    # ---- Quiz
+
+    def test_name_quiz_saves_right_and_wrong_answers(self):
+        self.start_quiz("Name the branch")
+        ask = self.asked()
+        self.assertNotIn(ask, self.page.locator("#question").inner_text())
+        self.shot("3-quiz-name")
+        wrong = "LB3" if ask != "LB3" else "RB3"
+        self.page.locator(f"#answers [data-id='{wrong}']").click()
+        text = self.page.locator("#feedback").inner_text()
+        self.assertIn(ask + " ", text)
+        self.assertIn(wrong + " ", text)
+        self.shot("4-quiz-name-wrong")
+        self.page.locator("#answers [data-id='RB1']").click(force=True)  # a second answer must not count
+        self.page.get_by_role("button", name="Next").click()
+        second = self.asked()
+        self.page.locator(f"#answers [data-id='{second}']").click()
+        got = self.wait_saved(2)
+        self.assertEqual([(a["seg"], a["given"], a["correct"], a["mode"], a["scope"]) for a in got],
+                         [(ask, wrong, False, "name", "all"), (second, second, True, "name", "all")])
+        self.assertEqual(self.errors, [])
+
+    def test_find_quiz_saves_right_and_wrong_answers(self):
+        self.find_spots()
+        self.start_quiz("Find the branch")
+        self.find_until("RB3")
+        n = len(self.wait_saved(len(self.saved())))
+        self.page.mouse.click(*self.spots["LB3"])
+        self.assertIn("LB3 anterior", self.page.locator("#feedback").inner_text())
+        self.assertIn("RB3 anterior", self.page.locator("#feedback").inner_text())
+        self.shot("5-quiz-find-wrong")
+        last = self.wait_saved(n + 1)[-1]
+        self.assertEqual((last["seg"], last["given"], last["correct"], last["mode"]), ("RB3", "LB3", False, "find"))
+
+    def test_hovering_does_not_give_the_answer_away(self):
+        self.find_spots()
+        self.start_quiz("Find the branch")
+        self.page.mouse.move(*self.spots["RB3"])
+        self.assertFalse(self.page.locator("#tip").is_visible())
+
+    def test_rotating_the_tree_is_not_an_answer(self):
+        self.find_spots()
+        self.start_quiz("Find the branch")
+        x, y = self.spots["RB3"]
+        self.page.mouse.move(x - 120, y)
+        self.page.mouse.down()
+        self.page.mouse.move(x, y, steps=8)
+        self.page.mouse.up()
+        self.assertEqual(self.page.locator("#feedback").inner_text().strip(), "")
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.saved(), [])
+
+    def test_clicking_the_trachea_or_background_is_not_an_answer(self):
+        self.find_spots()
+        self.start_quiz("Find the branch")
+        self.page.mouse.click(*self.spots["Trachea"])
+        self.assertIn("further out", self.page.locator("#feedback").inner_text())
+        box = self.page.locator("#view canvas").bounding_box()
+        self.page.mouse.click(box["x"] + 20, box["y"] + box["height"] / 2)
+        self.assertIn("No branch there", self.page.locator("#feedback").inner_text())
+        self.assertIn("rotate", self.page.locator("#feedback").inner_text().lower())
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.saved(), [])
+
+    def test_clicking_a_stem_shared_by_two_segments_is_not_an_answer(self):
+        self.find_spots()
+        for name in ("Middle", "Lingular", "Common"):
+            self.assertIn(name, self.spots)
+            self.start_quiz("Find the branch")
+            self.page.mouse.click(*self.spots[name])
+            self.assertIn("further out", self.page.locator("#feedback").inner_text(), name)
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.saved(), [])
+
+    def test_left_lung_practice_only_asks_and_offers_left_segments(self):
+        self.start_quiz("Name the branch", "Left lung")
+        self.assertTrue(self.asked().startswith("L"))
+        self.assertEqual(self.page.locator("#answers [data-id]").count(), 8)
+
+    def test_quiz_continues_when_the_server_stops_and_saves_later(self):
+        self.start_quiz("Name the branch")
+        self.stop_server()
+        self.page.locator("#answers [data-id='RB1']").click()
+        self.page.locator("#unsaved").wait_for(state="visible")
+        self.assertIn("not saved", self.page.locator("#unsaved").inner_text().lower())
+        self.page.get_by_role("button", name="Next").click()
+        self.start_server()
+        self.page.locator("#answers [data-id='RB1']").click()
+        self.wait_saved(2)
+        self.page.locator("#unsaved").wait_for(state="hidden")
+
+    # ---- Progress
+
+    def seed(self, right, wrong):
+        rows = [dict(id=f"s{i}", t="2026-12-20T10:00:00Z", mode="name", seg="RB4", given="RB4" if i >= wrong else "RB5",
+                     correct=i >= wrong, scope="all") for i in range(right + wrong)]
+        self.file.write_text("".join(json.dumps(r) + "\n" for r in rows) + "{damaged\n")
+        self.open()
+
+    def test_progress_shows_result_target_and_damaged_lines(self):
+        self.seed(36, 4)
+        self.tab("Progress")
+        text = self.page.locator("#progress").inner_text()
+        for t in ("90%", "36 of 40", "Target reached", "1 damaged line"):
+            self.assertIn(t, text)
+        self.assertIn("36/40", self.page.locator("#progress tr", has_text="RB4").inner_text())
+        self.shot("6-progress")
+
+    def test_progress_mentions_marks_only_when_there_are_some(self):
+        self.seed(40, 8)  # 8 early mistakes, then 40 right
+        self.tab("Progress")
+        self.assertNotIn("practise", self.page.locator("#progress table").inner_text())
+        self.assertNotIn("marked below", self.page.locator("#progress").inner_text())
+
+    def test_empty_progress_invites_to_start(self):
+        self.tab("Progress")
+        self.assertIn("No answers yet", self.page.locator("#progress").inner_text())
+
+    def test_fits_the_window_without_sideways_scrolling(self):
+        for w, h in ((1440, 900), (820, 1100), (390, 844)):
+            self.page.set_viewport_size({"width": w, "height": h})
+            for t in ("Explore", "Quiz", "Progress"):
+                self.tab(t)
+                over = self.page.evaluate("document.documentElement.scrollWidth - innerWidth")
+                self.assertLessEqual(over, 0, f"{t} at {w}")
+                if t != "Progress":
+                    self.assertGreater(self.page.locator("#view canvas").bounding_box()["height"], 350)
+                self.shot(f"7-{t.lower()}-{w}")
+        self.assertEqual(self.errors, [])
+
+    # ---- Online version, served as plain files from a sub-folder like GitHub Pages
+
+    def open_online(self, context):
+        base = "https://trainer.example/mucus-plug-trainer/"
+
+        def serve(route):
+            url = route.request.url.split("?")[0]
+            f = ROOT / "app/public" / (url[len(base):] or "index.html")
+            if url.startswith(base) and route.request.method == "GET" and f.is_file():
+                route.fulfill(path=str(f))
+            else:
+                self.outside.append(f"{route.request.method} {url}")
+                route.fulfill(status=404)
+        context.route("https://trainer.example/**", serve)
+        page = context.new_page()
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
+        page.goto(base)
+        page.wait_for_selector("body[data-ready='true']", timeout=30000)
+        return page
+
+    def test_online_version_keeps_answers_in_the_browser(self):
+        context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(context.close)
+        page = self.open_online(context)
+        self.assertIn("saved only in this browser", page.locator("footer").inner_text())
+        page.get_by_role("tab", name="Quiz").click()
+        ask = page.locator("#question").get_attribute("data-ask")
+        page.locator(f"#answers [data-id='{ask}']").click()
+        page.reload()
+        page.wait_for_selector("body[data-ready='true']", timeout=30000)
+        page.get_by_role("tab", name="Progress").click()
+        self.assertIn("1 of 1 right", page.locator("#progress").inner_text())
+        self.assertFalse(page.locator("#unsaved").is_visible())
+        self.assertEqual((self.errors, self.outside), ([], []))
+
+    def test_local_version_does_not_claim_browser_storage(self):
+        self.assertNotIn("saved only in this browser", self.page.locator("footer").inner_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
