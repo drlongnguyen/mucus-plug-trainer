@@ -18,7 +18,7 @@ if SHOTS:
 
 
 class BrowserTest(unittest.TestCase):
-    spots = None
+    seen = {}
 
     @classmethod
     def setUpClass(cls):
@@ -79,9 +79,10 @@ class BrowserTest(unittest.TestCase):
     def tab(self, name):
         self.page.get_by_role("tab", name=name).click()
 
-    def find_spots(self):
+    def find_spots(self, view="Front"):
         """Hover over the tree in Explore and note where each branch shows its name."""
-        if BrowserTest.spots is None:
+        self.page.get_by_role("button", name=view, exact=True).click()
+        if view not in BrowserTest.seen:
             box, seen = self.page.locator("#view canvas").bounding_box(), {}
             tip = self.page.locator("#tip")
             for iy in range(10, 95, 2):
@@ -90,8 +91,9 @@ class BrowserTest(unittest.TestCase):
                     self.page.mouse.move(x, y)
                     if tip.is_visible():
                         seen.setdefault(tip.inner_text().split(" ")[0], []).append((x, y))
-            BrowserTest.spots = {k: v[len(v) // 2] for k, v in seen.items()}
-        return BrowserTest.spots
+            BrowserTest.seen[view] = {k: v[len(v) // 2] for k, v in seen.items()}
+        self.spots = BrowserTest.seen[view]
+        return self.spots
 
     def start_quiz(self, mode, scope="All 18"):
         self.tab("Quiz")
@@ -123,11 +125,29 @@ class BrowserTest(unittest.TestCase):
     def test_choosing_a_segment_shows_its_card(self):
         self.page.locator("#list").get_by_role("button", name="RB6 superior").click()
         card = self.page.locator("#card").inner_text()
-        for text in ("RB6", "superior", "Right lower lobe", "Right lower lobe bronchus", "RB10 posterior basal",
+        for text in ("RB6", "superior", "Right lower lobe", "Right lower lobe bronchus", "RS10 posterior basal", "RS7 medial basal", "supplies segment RS6",
+                     "Adamczyk", 
                      "subsuperior", "not yet checked by a radiologist"):
             self.assertIn(text, card)
         self.assertIn("approximate", self.page.locator("#view").inner_text().lower())
         self.shot("2-explore-RB6")
+
+    def test_card_separates_sibling_bronchi_from_neighbouring_segments(self):
+        self.page.locator("#list [data-id='LB4']").click()
+        self.assertEqual(self.page.locator("#siblings button").all_inner_texts(), ["LB5 inferior lingular"])
+        self.assertIn("LS1+2 apicoposterior", self.page.locator("#neighbours").inner_text())
+        self.page.locator("#neighbours").get_by_role("button", name="LS1+2 apicoposterior").click()
+        self.assertIn("LB1+2 apicoposterior", self.page.locator("#card h2").inner_text())
+        self.page.locator("#list [data-id='RB2']").click()
+        self.assertIn("RS4 lateral (contact varies)", self.page.locator("#neighbours").inner_text())
+        self.page.locator("#list [data-id='LB7+8']").click()
+        self.assertIn("no clear medial branch", self.page.locator("#card").inner_text())
+        self.shot("9-card-LB7-8")
+
+    def test_the_18_segment_convention_is_explained(self):
+        text = self.page.locator("#card").inner_text()
+        for t in ("18 segments", "S1+2", "S7+8", "20"):
+            self.assertIn(t, text)
 
     def test_clicking_the_tree_selects_the_branch(self):
         spots = self.find_spots()
@@ -221,9 +241,10 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.saved(), [])
 
     def test_clicking_a_stem_shared_by_two_segments_is_not_an_answer(self):
-        self.find_spots()
-        for name in ("Middle", "Lingular", "Common"):
-            self.assertIn(name, self.spots)
+        # from the front the middle lobe bronchus points at the viewer and is hidden by RB4 and RB5
+        for name, view in (("Lingular", "Front"), ("Common", "Front"), ("Middle", "Right")):
+            self.tab("Explore")
+            self.assertIn(name, self.find_spots(view))
             self.start_quiz("Find the branch")
             self.page.mouse.click(*self.spots[name])
             self.assertIn("further out", self.page.locator("#feedback").inner_text(), name)

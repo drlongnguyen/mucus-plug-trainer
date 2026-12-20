@@ -63,6 +63,19 @@ class ModelTest(unittest.TestCase):
             length = np.ptp(self.nodes[stem].vertices, axis=0).max()
             self.assertTrue(8 < length < 40, f"{stem} {length:.0f} mm")
 
+    def test_last_branch_starts_right_after_its_sibling_leaves(self):
+        # beyond the last sibling, a trunk supplies one segment only, so it belongs to that segment
+        for seg, sibling, trunk in (("LB1_2", "LB3", "trunk_left"), ("RB10", "RB9", "trunk_right"), ("RB1", "RB2", "trunk_right")):
+            wall = self.nodes[trunk].sample(15000)
+            sib, own = (self.nodes[f"airway_{s}"].sample(8000) for s in (sibling, seg))
+            takeoff = sib[np.abs(trimesh.proximity.closest_point(self.nodes[trunk], sib)[1]) < 0.8].mean(0)
+            near = np.linalg.norm(own - takeoff, axis=1).min()
+            self.assertLess(near, 8, f"{seg} starts {near:.0f} mm from where {sibling} leaves")
+            up = np.sign(self.c(seg, Y) - takeoff[Y])
+            beyond = wall[(np.linalg.norm(wall - takeoff, axis=1) < 25) & (up * (wall[:, Y] - takeoff[Y]) > 7)]
+            beyond = beyond[np.abs(beyond[:, X] - takeoff[X]) < 12]
+            self.assertLess(len(beyond), 15, f"{trunk} still continues past {sibling}")
+
     def test_each_region_surrounds_its_own_airway(self):
         for s in SEGS:
             region, pts = self.nodes[f"region_{s}"], self.nodes[f"airway_{s}"].triangles_center

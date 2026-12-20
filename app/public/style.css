@@ -29,6 +29,9 @@ aside { width: 390px; overflow-y: auto; background: var(--panel); border-left: 1
 #card { min-height: 60px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .hint, .note, .check { color: var(--soft); }
 .check { font-size: 13px; margin-top: 10px; }
+.check + .check { margin-top: 2px; }
+.supplies { color: var(--soft); }
+a { color: inherit; }
 h2 { font-size: 20px; font-weight: 450; }
 h2 b { font-weight: 700; }
 dt { color: var(--soft); font-size: 13px; margin-top: 9px; }

@@ -21,9 +21,14 @@ On a Mac, your answers are kept in `progress/answers.jsonl`. Copy that file to b
 
 ## Know the limits
 
-- The anatomy text (`app/public/js/segments.js`) is a draft and has not been checked by a radiologist. Once it has, set `TEXT_CHECKED` in that file.
+- The anatomy text (`app/public/js/segments.js`) is a draft. It was revised after one round of comments and compared with the studies below, but has not been checked by a radiologist. Once it has, set `TEXT_CHECKED` in that file.
 - Segment territories are computed from the nearest bronchi and arteries. They are approximate, not true segment borders.
-- The tree is one person's anatomy. Real patients vary.
+- The tree is one person's anatomy. Real patients vary. It shows no clear medial branch for LB7+8.
+
+## Sources
+
+- Branching percentages: Adamczyk et al. 2013, https://doi.org/10.12659/PJR.883765 (CT virtual bronchoscopy, 100 adults, Table 4)
+- Borders between segments S1+2 and S4, and S6 and S7: https://doi.org/10.21037/tlcr.2019.12.21 (3D reconstruction, 500 patients)
 
 ## For developers
 

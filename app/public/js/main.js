@@ -1,4 +1,4 @@
-import { SEGMENTS, LOBES, TEXT_CHECKED, byId, label } from './segments.js';
+import { SEGMENTS, LOBES, SOURCE, TEXT_CHECKED, byId, label, segmentId, segmentLabel, siblings } from './segments.js';
 import { pickNext, makeAnswer, stats } from './quiz.js';
 import { createStore, browserFetch } from './store.js';
 import { createScene, LOBE_COLOURS } from './scene.js';
@@ -34,17 +34,25 @@ function select(id) {
   selected = id;
   for (const b of $('#list').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === id);
   if (!id) {
-    $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch on the tree, or choose a segment below. Drag to rotate, scroll to zoom. Click the background to see all lobes in colour again.' }));
+    $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch on the tree, or choose a segment below. Drag to rotate, scroll to zoom. Click the background to see all lobes in colour again.' }),
+      el('p', { className: 'check', textContent: 'This trainer uses the score with 18 segments: on the left, S1 and S2 count as one (S1+2), and so do S7 and S8 (S7+8). Some published scores count 20.' }));
   } else {
     const s = byId(id);
-    const near = el('dd', { className: 'near' }, ...s.neighbours.map(n => el('button', { textContent: label(n), onclick: () => select(n) })));
+    const links = (id, ids, text) => el('dd', { id, className: 'near' }, ...ids.map(n => el('button', { textContent: text(n), onclick: () => select(n) })));
+    const family = siblings(id);
     $('#card').replaceChildren(
       el('h2', {}, el('b', { textContent: s.id }), ` ${s.name}`),
+      el('p', { className: 'supplies', textContent: `Bronchus ${s.id} supplies segment ${segmentId(s.id)}.` }),
       el('dl', {},
         el('dt', { textContent: 'Lobe' }), el('dd', { textContent: LOBES.find(l => l.id === s.lobe).name }),
         el('dt', { textContent: 'Arises from' }), el('dd', { textContent: s.parent }),
-        el('dt', { textContent: 'Neighbouring segments (some lie across a fissure)' }), near,
-        el('dt', { textContent: 'Common variants' }), el('dd', { textContent: s.variants })),
+        el('dt', { textContent: 'Sibling bronchi (same parent)' }),
+        family.length ? links('siblings', family, label) : el('dd', { id: 'siblings', textContent: 'None. It arises on its own.' }),
+        el('dt', { textContent: 'Neighbouring segments (some lie across a fissure)' }),
+        links('neighbours', [...s.neighbours, ...s.mayTouch], n => segmentLabel(n) + (s.mayTouch.includes(n) ? ' (contact varies)' : '')),
+        el('dt', { textContent: 'Common variants' }), el('dd', { textContent: s.variants }),
+        ...(s.model ? [el('dt', { textContent: 'About this 3D model' }), el('dd', { textContent: s.model })] : [])),
+      el('p', { className: 'check' }, 'Percentages: ', el('a', { href: SOURCE.url, target: '_blank', rel: 'noopener', textContent: SOURCE.text }), '.'),
       el('p', { className: 'check', textContent: TEXT_CHECKED ? `Text checked by ${TEXT_CHECKED}.` : 'Draft text, not yet checked by a radiologist.' }));
   }
   paint();

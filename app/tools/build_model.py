@@ -40,6 +40,13 @@ STEMS = {
     "trunk_lingula": ("FJ2441", "LB5", "LB4", "trunk_left"),
     "trunk_LB9_10": ("FJ2446", "LB10", "LB9", "trunk_left"),
 }
+# Past the last sibling a trunk supplies one segment only. That end piece is given to the segment.
+# segment: (trunk, sibling that leaves last, end of the trunk in mm from the carina)
+ENDS = {
+    "LB1_2": ("trunk_left", "LB3", (65, 10, 8)),
+    "RB1": ("trunk_right", "RB2", (-32, 10, -1)),
+    "RB10": ("trunk_right", "RB9", (-46, -82, -16)),
+}
 VOXEL, REACH, CLOSE = 3.0, 13.0, 12.0  # mm
 
 
@@ -77,6 +84,26 @@ def cut_stem(tube, trunk, sibling):
     return trimesh.util.concatenate(stem), trimesh.util.concatenate(rest)
 
 
+def cut_end(trunk, sibling, end):
+    """Split off the end of `trunk` just past where `sibling` leaves it. Returns (end piece, rest)."""
+    pts = trunk.sample(40000)
+    far = np.linalg.norm(pts - end, axis=1)
+    tip = pts[np.argsort(far)[:150]].mean(0)
+    far = np.linalg.norm(pts - tip, axis=1)
+    axis = tip - pts[(far > 7) & (far < 12)].mean(0)
+    axis /= np.linalg.norm(axis)
+    on_trunk = sibling.sample(20000)
+    on_trunk = on_trunk[cKDTree(pts).query(on_trunk)[0] < 0.8]
+    past = np.median((on_trunk - tip) @ axis) + 3  # mm beyond the middle of the sibling's opening
+    centre = tip + axis * past
+    # The plane also crosses the trunk elsewhere, so keep only what lies around the tip. Slicing can
+    # leave loose slivers along the edge: sort every loose part by distance, not just the largest one.
+    piece, rest = [], [trunk.slice_plane(centre, -axis)]
+    for part in trunk.slice_plane(centre, axis).split(only_watertight=False):
+        (piece if np.linalg.norm(part.triangles_center - tip, axis=1).max() < 2 * abs(past) + 8 else rest).append(part)
+    return trimesh.util.concatenate(piece), trimesh.util.concatenate(rest)
+
+
 def main(folder, out):
     folder = Path(folder)
     files = {p.stem: p for p in folder.rglob("*.obj")}
@@ -106,8 +133,13 @@ def main(folder, out):
         scene.add_geometry(mesh, node_name=name, geom_name=name)
 
     np.random.seed(0)
-    for name, element in TRUNKS.items():
-        add(name, load([element]))
+    trunks = {name: load([element]) for name, element in TRUNKS.items()}
+    ends = {}
+    for seg, (trunk, sibling, end) in ENDS.items():
+        branch = load([e for c in SEGMENTS[sibling][0] for e in concept[c]])
+        ends[seg], trunks[trunk] = cut_end(trunks[trunk], branch, end)
+    for name, mesh in trunks.items():
+        add(name, mesh)
     cut = {}
     for name, (element, seg, sibling, trunk) in STEMS.items():
         branch = load([e for c in SEGMENTS[sibling][0] for e in concept[c]])
@@ -119,7 +151,7 @@ def main(folder, out):
         elements = [e for c in bronchi for e in concept[c]]
         stem_holder = next((e for e, s, _, _ in STEMS.values() if s == seg), None)
         airway = load([e for e in elements if e != stem_holder])
-        add(f"airway_{seg}", trimesh.util.concatenate([airway, cut[seg]]) if seg in cut else airway)
+        add(f"airway_{seg}", trimesh.util.concatenate([airway] + [d[seg] for d in (cut, ends) if seg in d]))
         filled = load(sorted({e for c in whole for e in concept[c]}), skip=lambda n: "vein" in n)
         p = np.vstack([filled.sample(6000), filled.vertices])
         points.append(p)
