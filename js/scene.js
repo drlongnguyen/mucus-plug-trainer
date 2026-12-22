@@ -40,7 +40,9 @@ export async function createScene(box, { onPick, onHover }) {
     model.traverse(m => {
       if (!m.isMesh) return;
       const node = m.name || m.parent.name;
-      m.userData = { node, id: byNode.get(node.replace(/^(airway|region|artery|vein)_/, ''))?.id };
+      // a vein between two segments carries both: vein_RB4__RB5
+      const ids = node.replace(/^(airway|region|artery|vein)_/, '').split('__').map(n => byNode.get(n)?.id).filter(Boolean);
+      m.userData = { node, id: ids[0], ids };
       m.material = material();
       meshes.push(m);
     });
@@ -157,7 +159,7 @@ export async function createScene(box, { onPick, onHover }) {
         const x = e.clientX - r.left + d * Math.cos(k * Math.PI / 4), y = e.clientY - r.top + d * Math.sin(k * Math.PI / 4);
         ray.setFromCamera(point.set(x / r.width * 2 - 1, 1 - y / r.height * 2), camera);
         const hit = ray.intersectObjects(shown.length ? [...now.targets, ...vessels.filter(m => m.visible)] : now.targets, false)[0]?.object.userData;
-        if (hit?.id) return { kind: 'segment', id: hit.id, vessel: hit.vessel };
+        if (hit?.id) return { kind: 'segment', id: hit.id, ids: hit.ids, vessel: hit.vessel };
         if (hit) trunk ??= { kind: 'trunk', name: TRUNK_NAMES[hit.node] };
       }
       if (trunk) return trunk;
@@ -194,7 +196,7 @@ export async function createScene(box, { onPick, onHover }) {
       t.material.emissiveIntensity = 0.25;
     }
     for (const m of vessels ?? []) if (m.visible) {
-      const { id, vessel } = m.userData, strong = id && marked.has(id), dim = fade && !strong;
+      const { id, ids, vessel } = m.userData, strong = ids.some(i => marked.has(i)), dim = fade && !strong;
       m.material.color.set(STRUCTURE[vessel]).multiplyScalar(dim ? (id ? 0.12 : 0.16) : 1);
       m.material.emissive.set(strong ? STRUCTURE[vessel] : '#000000');
       m.material.emissiveIntensity = 0.35;
