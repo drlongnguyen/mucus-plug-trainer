@@ -6,4 +6,9 @@ export const SEGMENT_COLOURS = Object.fromEntries([...[1, 2, 3, 4, 5, 6, 7, 8, 9
   ['LB1+2', BY_NUMBER[1]], ...[3, 4, 5, 6, 9, 10].map(n => [`LB${n}`, BY_NUMBER[n]]), ['LB7+8', BY_NUMBER[8]]]);
 // By structure, used while arteries or veins are shown. Blue = blood low in oxygen, as in atlases.
 export const STRUCTURE = { bronchus: '#ece2c8', artery: '#3f7fe8', vein: '#e2433b', lung: '#aab4bc' };
+// Heart and great vessels: darker and duller than the lung vessels, so that they are not mistaken for them.
+const VENA = '#3b55a8', AORTA = '#a52f33';
+export const ORGAN_COLOURS = { heart_right_atrium: '#8a6276', heart_right_ventricle: '#a9736c', heart_left_atrium: '#c0917f', heart_left_ventricle: '#94534a',
+  great_aorta: AORTA, great_brachiocephalic_artery: AORTA, great_left_common_carotid: AORTA, great_left_subclavian: AORTA,
+  great_svc: VENA, great_ivc: VENA, great_brachiocephalic_vein_right: VENA, great_brachiocephalic_vein_left: VENA, great_azygos: VENA };
 export const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
