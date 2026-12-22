@@ -13,13 +13,15 @@ export const LOBES = [
 
 // Percentages: Adamczyk et al. 2013, CT virtual bronchoscopy in 100 adults, Table 4.
 export const SOURCE = { text: 'Adamczyk 2013, CT of 100 adults', url: 'https://doi.org/10.12659/PJR.883765' };
+// For B* on the right and the artery of RB7: 3D CT of 270 people; it also quotes Boyden's 48% for B*.
+const NAGASHIMA = { text: 'Nagashima 2017, 3D CT of 270 adults', url: 'https://doi.org/10.1007/s11748-017-0754-4' };
 
 // neighbours: territories that share a border or face each other across a fissure.
 // mayTouch: the same, but contact differs between people.
-const seg = (id, name, lobe, parent, neighbours, variants, { mayTouch = [], model = '' } = {}) =>
-  ({ id, name, side: id[0] === 'R' ? 'right' : 'left', lobe, parent, neighbours, variants, mayTouch, model });
+const seg = (id, name, lobe, parent, neighbours, variants, { mayTouch = [], model = '', sources = [SOURCE] } = {}) =>
+  ({ id, name, side: id[0] === 'R' ? 'right' : 'left', lobe, parent, neighbours, variants, mayTouch, model, sources });
 
-const SUBSUPERIOR = (side, pct) => `In about ${pct}% of ${side} lungs an extra backward-pointing branch, the subsuperior bronchus (B*), arises below ${side[0].toUpperCase()}B6 from the basal bronchi. It may leave the basal trunk or a branch further out. Rarely, two bronchi supply segment 6.`;
+const SUBSUPERIOR = (side, often) => `In ${often} an extra backward-pointing branch, the subsuperior bronchus (B*), arises below ${side[0].toUpperCase()}B6 from the basal bronchi. It may leave the basal trunk or a branch further out. Rarely, two bronchi supply segment 6.`;
 
 export const SEGMENTS = [
   seg('RB1', 'apical', 'RUL', 'Right upper lobe bronchus', ['RB2', 'RB3'],
@@ -33,10 +35,10 @@ export const SEGMENTS = [
   seg('RB5', 'medial', 'RML', 'Middle lobe bronchus', ['RB3', 'RB4', 'RB8'],
     'The middle lobe bronchus usually divides into RB4 and RB5. In about 4% of people RB5 divides early, so three openings are seen.'),
   seg('RB6', 'superior', 'RLL', 'Right lower lobe bronchus, from its back wall near the level of the middle lobe bronchus', ['RB2', 'RB7', 'RB8', 'RB9', 'RB10'],
-    SUBSUPERIOR('right', 44), { model: 'Some veins named after RB6 in the source run beside the basal bronchi, so their names are in doubt.' }),
+    SUBSUPERIOR('right', '20% to 48% of right lungs, depending on the study,'), { sources: [SOURCE, NAGASHIMA], model: 'Some veins named after RB6 in the source run beside the basal bronchi, so their names are in doubt.' }),
   seg('RB7', 'medial basal', 'RLL', 'Right basal trunk, from its medial side, usually as the first branch', ['RB6', 'RB8', 'RB10'],
-    'Usually small. It may arise as two separate branches (about 5%) or share a stem with RB8 (about 3%), so it can lack an origin of its own.',
-    { model: 'This model has no artery for RB7: the source data does not contain one. It also has no vein of its own here, only the one it shares with RB10.' }),
+    'Usually small. It may arise as two separate branches (about 5%) or share a stem with RB8 (about 3%), so it can lack an origin of its own. In about 6% of people its artery, A7, has no origin of its own either and usually comes from A10.',
+    { sources: [SOURCE, NAGASHIMA], model: 'This model has no artery for RB7: the source data does not contain one. This may be a normal variant or a gap in the data; we cannot tell which. It has no vein for RB7 either: the two pieces the source names after it run beside RB6. In the source this bronchus points into the heart; here it is turned to the direction it has on the two CT scans.' }),
   seg('RB8', 'anterior basal', 'RLL', 'Right basal trunk', ['RB4', 'RB5', 'RB6', 'RB7', 'RB9'],
     'In most people RB8 arises alone while RB9 and RB10 share a stem (about 72%). In about 6% it shares a stem with RB9.',
     { model: 'The vein named after RB8 in the source runs beside RB10, so its name is in doubt.' }),
@@ -53,7 +55,7 @@ export const SEGMENTS = [
   seg('LB5', 'inferior lingular', 'LUL', 'Lingular bronchus (lower division of the left upper lobe bronchus)', ['LB4', 'LB7+8'],
     'LB4 and LB5 usually share the lingular bronchus. In about 4% of people they arise separately from the left upper lobe bronchus, and in about 7% there is an extra lingular branch.'),
   seg('LB6', 'superior', 'LLL', 'Left lower lobe bronchus, from its back wall, usually its first branch', ['LB1+2', 'LB7+8', 'LB9', 'LB10'],
-    SUBSUPERIOR('left', 37)),
+    SUBSUPERIOR('left', 'about 37% of left lungs')),
   seg('LB7+8', 'anteromedial basal', 'LLL', 'Left basal trunk', ['LB4', 'LB5', 'LB6', 'LB9', 'LB10'],
     'The medial and anterior basal bronchi share a stem in about 8 in 10 people. Less often LB7 arises separately, and in about 3% no separate LB7 is found. They still count as one segment.',
     { model: 'This model shows no clear medial branch. The piece named “left medial basal” in the source data runs forwards and outwards.' }),
@@ -66,6 +68,21 @@ export const SEGMENTS = [
 // Bronchi that arise from the same parent. RB6 and LB6 arise on their own.
 const FAMILIES = [['RB1', 'RB2', 'RB3'], ['RB4', 'RB5'], ['RB7', 'RB8', 'RB9', 'RB10'], ['LB1+2', 'LB3'], ['LB4', 'LB5'], ['LB7+8', 'LB9', 'LB10']];
 export const siblings = id => (FAMILIES.find(f => f.includes(id)) ?? []).filter(x => x !== id);
+
+// Names of the parts of heart.glb
+export const ORGAN_NAMES = { heart_right_atrium: 'Right atrium', heart_right_ventricle: 'Right ventricle', heart_left_atrium: 'Left atrium', heart_left_ventricle: 'Left ventricle',
+  great_aorta: 'Aorta', great_brachiocephalic_artery: 'Brachiocephalic artery', great_left_common_carotid: 'Left common carotid artery', great_left_subclavian: 'Left subclavian artery',
+  great_svc: 'Superior vena cava', great_ivc: 'Inferior vena cava', great_azygos: 'Azygos vein',
+  great_brachiocephalic_vein_right: 'Right brachiocephalic vein', great_brachiocephalic_vein_left: 'Left brachiocephalic vein' };
+// Heart and vessels are cut out of four closed surfaces, one for each circulation. A single part is open where the next one begins.
+export const SYSTEMS = { bodyVeins: /^(heart_right_atrium|great_(svc|ivc|azygos|brachiocephalic_vein.*))$/, lungArteries: /^(heart_right_ventricle|artery_.*)$/,
+  lungVeins: /^(heart_left_atrium|vein_.*)$/, aorta: /^(heart_left_ventricle|great_(aorta|brachiocephalic_artery|left_.*))$/ };
+// Names of the stems and central vessels, which belong to no single segment
+export const STEM_NAMES = { trunk_trachea: 'Trachea', trunk_right: 'Right main bronchus, bronchus intermedius and lobar bronchi', trunk_left: 'Left main bronchus and lobar bronchi',
+  trunk_middle_lobe: 'Middle lobe bronchus', trunk_lingula: 'Lingular bronchus', trunk_LB9_10: 'Common stem of LB9 and LB10',
+  artery_trunk: 'Pulmonary trunk', artery_right: 'Right pulmonary artery', artery_left: 'Left pulmonary artery',
+  vein_right_superior: 'Right superior pulmonary vein', vein_right_inferior: 'Right inferior pulmonary vein',
+  vein_left_superior: 'Left superior pulmonary vein', vein_left_inferior: 'Left inferior pulmonary vein' };
 
 const index = new Map(SEGMENTS.map(s => [s.id, s]));
 export const byId = id => index.get(id);

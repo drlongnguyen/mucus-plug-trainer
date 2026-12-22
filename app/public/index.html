@@ -27,22 +27,46 @@
     <div class="views" role="group" aria-label="View from">
       <button data-view="front">Front</button><button data-view="back">Back</button>
       <button data-view="right" title="From the patient's right">Right</button><button data-view="left" title="From the patient's left">Left</button>
+      <button data-view="above" hidden>Above</button><button data-view="below" title="From below, as on CT" hidden>Below</button>
     </div>
-    <fieldset id="shape"><legend>Show</legend>
-      <label><input type="radio" name="shape" value="bronchi" checked> Bronchi</label>
-      <label><input type="radio" name="shape" value="lungs"> Lungs</label>
-      <label><input type="checkbox" id="arteries"> Arteries</label>
-      <label><input type="checkbox" id="veins"> Veins</label>
-      <label id="seethrough" hidden>See-through <input type="range" min="0" max="100" value="45"></label>
-    </fieldset>
     <p id="shapeproblem" role="status" hidden></p>
     <p id="legend" hidden><i style="--c: #ece2c8"></i>bronchi <i style="--c: #3f7fe8"></i>arteries <i style="--c: #e2433b"></i>veins. Blue = blood low in oxygen.</p>
     </div>
-    <p id="shapenote" hidden>Simulated lungs, shaped to fit this bronchial tree and the ribs, diaphragm and heart of the same model. Fissures and segment borders are estimated.</p>
     <div id="tip" hidden></div>
+  </section>
+  <section id="cut" aria-label="Cut through the chest" hidden>
+    <canvas role="img" aria-label="Horizontal cut through the 3D model, seen from below"></canvas>
+    <div id="cutbar">
+      <p id="cutlevel" role="status"></p>
+      <label><span>Top</span><input type="range" step="1" aria-label="Level of the cut"><span>Base</span></label>
+      <p id="cutparts"></p>
+      <p class="check">Seen from below, as on CT: the patient’s right is on the left. Black with a bright ring: bronchi. This is the simulated model, not a scan.</p>
+    </div>
+    <div id="cuttip" hidden></div>
   </section>
   <aside>
     <div id="explore" data-vessels="">
+      <div id="shape">
+        <fieldset><legend>Show</legend>
+          <label><input type="radio" name="shape" value="bronchi" checked> Bronchi</label>
+          <label><input type="radio" name="shape" value="lungs"> Lungs</label>
+          <label id="seethrough" hidden>See-through <input type="range" min="0" max="100" value="45"></label>
+        </fieldset>
+        <fieldset id="sides" hidden><legend>Which lung</legend>
+          <label><input type="radio" name="side" value="both" checked> Both lungs</label>
+          <label><input type="radio" name="side" value="right"> Right lung</label>
+          <label><input type="radio" name="side" value="left"> Left lung</label>
+        </fieldset>
+        <fieldset><legend>Add</legend>
+          <label><input type="checkbox" id="arteries"> Arteries</label>
+          <label><input type="checkbox" id="veins"> Veins</label>
+          <label><input type="checkbox" id="heart"> Heart</label>
+          <label><input type="checkbox" id="great"> Great vessels</label>
+          <label><input type="checkbox" id="cutting"> Horizontal cut</label>
+        </fieldset>
+        <p id="shapenote" class="check" hidden>Simulated lungs: surface and fissures from a real CT (AeroPath patient 7), bent to fit ribs, diaphragm and heart of this body, as in quiet breathing. Segment borders are estimated.</p>
+        <p id="organnote" class="check" hidden>Heart at rest, lying down. Ventricular walls rebuilt from the position of the coronary vessels.</p>
+      </div>
       <div id="card"></div>
       <div id="list"></div>
     </div>

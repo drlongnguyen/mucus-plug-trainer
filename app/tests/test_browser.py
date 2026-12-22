@@ -38,10 +38,10 @@ class BrowserTest(Browser):
         return self.page.locator("#question").get_attribute("data-ask")
 
     def find_until(self, want):
-        """Skip through Find questions until `want` is asked; answers along the way are right."""
-        for _ in range(200):
+        """Skip through Find questions until `want` is asked; answers along the way are right. Returns how many answers that took."""
+        for n in range(200):
             if self.asked() == want:
-                return
+                return n
             x, y = self.spots.get(self.asked()) or self.spots["RB3"]
             self.page.mouse.click(x, y)
             self.page.get_by_role("button", name="Next").click()
@@ -277,8 +277,19 @@ class BrowserTest(Browser):
         self.page.mouse.click(*spot)
         self.assertIn(name.split(" ")[0].replace("A", "B", 1) if name[0] == "R" else "LB", self.page.locator("#card h2").inner_text())
 
+    def test_cards_give_ranges_where_studies_differ(self):
+        self.page.locator("#list [data-id='RB6']").click()
+        card = self.page.locator("#card").inner_text()
+        for text in ("20% to 48%", "Nagashima"):
+            self.assertIn(text, card)
+        self.assertNotIn("44%", card)
+        self.page.locator("#list [data-id='RB7']").click()
+        card = self.page.locator("#card").inner_text()
+        for text in ("6%", "A10", "cannot tell", "Nagashima"):
+            self.assertIn(text, card)
+
     def test_missing_vessels_are_stated_on_the_card(self):
-        for s, text in (("RB7", "no artery for RB7"), ("RB7", "shares with RB10"), ("RB6", "in doubt"), ("RB8", "in doubt")):
+        for s, text in (("RB7", "no artery for RB7"), ("RB7", "no vein for RB7"), ("RB6", "in doubt"), ("RB8", "in doubt")):
             self.page.locator(f"#list [data-id='{s}']").click()
             self.assertIn(text, self.page.locator("#card").inner_text())
             self.page.locator(f"#list [data-id='{s}']").click()
@@ -405,8 +416,8 @@ class BrowserTest(Browser):
     def test_find_quiz_saves_right_and_wrong_answers(self):
         self.find_spots()
         self.start_quiz("Find the branch")
-        self.find_until("RB3")
-        n = len(self.wait_saved(len(self.saved())))
+        n = self.find_until("RB3")
+        self.wait_saved(n)  # the last answers may still be on their way to the file
         self.page.mouse.click(*self.spots["LB3"])
         self.assertIn("LB3 anterior", self.page.locator("#feedback").inner_text())
         self.assertIn("RB3 anterior", self.page.locator("#feedback").inner_text())

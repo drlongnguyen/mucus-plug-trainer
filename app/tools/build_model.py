@@ -26,6 +26,10 @@ SEGMENTS = {
     "LB9": ["FMA68232"], "LB10": ["FMA68233"],
 }
 TRUNKS = {"trunk_trachea": "FJ2541", "trunk_right": "FJ2539", "trunk_left": "FJ2450"}
+# Vessels between the heart and the lobes, FMA codes; used by build_vessels.py and build_lungs.py. Only the mesh that carries the code
+# itself counts, not the branches listed under it.
+CENTRAL = {"artery_trunk": "8612", "artery_right": "50872 68197", "artery_left": "50873",
+           "vein_right_superior": "49914", "vein_right_inferior": "49911", "vein_left_superior": "49916", "vein_left_inferior": "49913"}
 # BodyParts3D draws each of these shared stems as part of ONE of its two children.
 # They are cut off where the sibling branches away, so neither segment owns them.
 # new node: (mesh holding the stem, its segment, sibling segment, trunk it starts from)
@@ -42,6 +46,13 @@ ENDS = {
     "RB10": ("trunk_right", "RB9", (-46, -82, -16)),
 }
 
+# In the source RB7 turns inwards almost to the midline, into the place of the heart. In CT patients 7 and 4 of AeroPath it runs nearly
+# straight down and a little forwards, 47 and 28 degrees away from that. It is turned to the mean of these two; its length stays (50 mm;
+# CT 49 and 51 mm). The source has no vessels for RB7, so nothing else has to move.
+# segment: (trunk it starts from, direction in the app: x left, y up, z front)
+TURNED = {"RB7": ("trunk_right", (-0.09, -0.94, 0.34))}
+BEND = 16.0  # mm: the turn is spread over this length, so that the bronchus has no kink
+
 
 def read_obj(path):
     v, f = [], []
@@ -54,11 +65,16 @@ def read_obj(path):
     return trimesh.Trimesh(v, f, process=True)
 
 
+def evenly(mesh, count):
+    """Points all over a surface, the same ones every time, so that the model always comes out the same."""
+    return np.asarray(trimesh.sample.sample_surface(mesh, count, seed=0)[0])
+
+
 def cut_stem(tube, trunk, sibling):
     """Split `tube` where `sibling` leaves it. Returns (stem, rest)."""
-    pts = tube.sample(20000)
-    start = pts[np.argsort(cKDTree(trunk.sample(20000)).query(pts)[0])[:100]].mean(0)
-    gap, i = cKDTree(pts).query(sibling.sample(8000))
+    pts = evenly(tube, 20000)
+    start = pts[np.argsort(cKDTree(evenly(trunk, 20000)).query(pts)[0])[:100]].mean(0)
+    gap, i = cKDTree(pts).query(evenly(sibling, 8000))
     joint = pts[i[gap < 1.0]].mean(0)
     along = np.linalg.norm(pts - start, axis=1)
     reach = np.linalg.norm(joint - start)
@@ -74,15 +90,31 @@ def cut_stem(tube, trunk, sibling):
     return trimesh.util.concatenate(stem), trimesh.util.concatenate(rest)
 
 
+def turn(branch, trunk, direction):
+    """Turn a bronchus around its origin on `trunk` until its middle lies in `direction` from there."""
+    points = branch.vertices
+    origin = points[np.argsort(cKDTree(evenly(trunk, 40000)).query(points)[0])[:40]].mean(0)
+    now, wanted = evenly(branch, 20000).mean(0) - origin, np.array(direction) / np.linalg.norm(direction)
+    now /= np.linalg.norm(now)
+    axis = np.cross(now, wanted)
+    angle = np.arctan2(np.linalg.norm(axis), now @ wanted)
+    axis /= np.linalg.norm(axis)
+    p = points - origin
+    part = np.clip(np.linalg.norm(p, axis=1) / BEND, 0, 1)
+    a = (angle * part * part * (3 - 2 * part))[:, None]
+    branch.vertices = origin + p * np.cos(a) + np.cross(axis, p) * np.sin(a) + axis * (p @ axis)[:, None] * (1 - np.cos(a))
+    return branch
+
+
 def cut_end(trunk, sibling, end):
     """Split off the end of `trunk` just past where `sibling` leaves it. Returns (end piece, rest)."""
-    pts = trunk.sample(40000)
+    pts = evenly(trunk, 40000)
     far = np.linalg.norm(pts - end, axis=1)
     tip = pts[np.argsort(far)[:150]].mean(0)
     far = np.linalg.norm(pts - tip, axis=1)
     axis = tip - pts[(far > 7) & (far < 12)].mean(0)
     axis /= np.linalg.norm(axis)
-    on_trunk = sibling.sample(20000)
+    on_trunk = evenly(sibling, 20000)
     on_trunk = on_trunk[cKDTree(pts).query(on_trunk)[0] < 0.8]
     past = np.median((on_trunk - tip) @ axis) + 3  # mm beyond the middle of the sibling's opening
     centre = tip + axis * past
@@ -121,7 +153,6 @@ def main(folder, out):
         mesh.vertex_normals  # make sure smooth normals are exported
         scene.add_geometry(mesh, node_name=name, geom_name=name)
 
-    np.random.seed(0)
     trunks = {name: load([element]) for name, element in TRUNKS.items()}
     ends = {}
     for seg, (trunk, sibling, end) in ENDS.items():
@@ -139,6 +170,8 @@ def main(folder, out):
         elements = [e for c in bronchi for e in concept[c]]
         stem_holder = next((e for e, s, _, _ in STEMS.values() if s == seg), None)
         airway = load([e for e in elements if e != stem_holder])
+        if seg in TURNED:
+            airway = turn(airway, trunks[TURNED[seg][0]], TURNED[seg][1])
         add(f"airway_{seg}", trimesh.util.concatenate([airway] + [d[seg] for d in (cut, ends) if seg in d]))
 
     Path(out).parent.mkdir(parents=True, exist_ok=True)

@@ -12,8 +12,10 @@ for p in 0 1; do
   part model$p app/tests/run_model_tests.sh $(grep -oE 'def test_[a-z0-9_]+' app/tests/test_model.py | awk -v p=$p '(NR - 1) % 2 == p { print "-k " $2 }')
 done
 part quick sh -c '/usr/bin/python3 app/tests/test_server.py && /usr/bin/python3 app/tests/test_publish.py && node --test app/tests/*.test.mjs'
-[ -d app/public/scans/aeropath-7 ] && part scans app/tests/run_scan_tests.sh
+[ -d app/public/scans/aeropath-7 ] && part scans env MODULES="test_scan test_lungs" app/tests/run_scan_tests.sh
+part organs env MODULES="test_vessels test_joints test_heart" app/tests/run_scan_tests.sh
 for p in 0 1 2 3 4; do browser explore test_browser BrowserTest $p 5; done
+for p in 0 1 2; do browser stage3 test_organs_browser OrgansTest $p 3; done
 [ -d app/public/scans/aeropath-7 ] && browser ct test_ct_browser CtTest 0 1
 wait
 bad=0

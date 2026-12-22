@@ -19,18 +19,24 @@ main { flex: 1; min-height: 0; display: flex; }
 #loading { position: absolute; inset: 40% 12% auto; text-align: center; color: var(--soft); }
 .viewbar { position: absolute; z-index: 2; left: 14px; right: 14px; top: 12px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; pointer-events: none; }
 .viewbar > * { pointer-events: auto; }
-.views { display: flex; gap: 4px; }
+.views { display: flex; flex-wrap: wrap; gap: 4px; }
+.views[data-side=left] :is([data-view=right], [data-view=above], [data-view=below]) { order: 1; }
 .views button { background: var(--panel); }
-#shape { position: relative; min-width: 0; max-width: 100%; margin: 0 0 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 12px; }
+#shape { padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 #seethrough { display: flex; align-items: center; gap: 8px; }
 #seethrough input { width: 110px; accent-color: var(--accent); }
-#shape legend { position: absolute; clip-path: inset(50%); }
-#shapenote { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 10px; color: var(--soft); font-size: 13px; pointer-events: none; }
+#cut { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+#cut canvas { flex: 1; min-height: 0; width: 100%; display: block; cursor: pointer; touch-action: pan-y; }
+#cutbar { padding: 8px 16px 12px; border-top: 1px solid var(--line); }
+#cutbar label { display: flex; align-items: center; gap: 9px; color: var(--soft); font-size: 13px; margin: 3px 0 6px; }
+#cutbar input { flex: 1; min-width: 0; accent-color: var(--accent); }
+#cutlevel { font-weight: 650; }
+#cutparts { min-height: 3em; }
 #shapeproblem { margin-left: auto; background: var(--panel); border-radius: 5px; padding: 4px 12px; }
 #legend { margin-left: auto; background: var(--panel); border-radius: 5px; padding: 3px 12px; font-size: 13px; color: var(--soft); }
 #legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--c); margin: 0 5px 0 6px; vertical-align: -1px; }
 #here { margin-top: 9px; }
-#tip, .tag { position: absolute; z-index: 1; pointer-events: none; white-space: nowrap; background: rgb(16 20 23 / .88); border-radius: 4px; padding: 2px 8px; }
+#tip, #cuttip, .tag { position: absolute; z-index: 1; pointer-events: none; white-space: nowrap; background: rgb(16 20 23 / .88); border-radius: 4px; padding: 2px 8px; }
 .tag { left: 0; top: 0; }
 .tag.mark { border: 1px solid; font-weight: 600; }
 .tag.side { background: none; color: var(--soft); font-weight: 650; font-size: 17px; }
@@ -115,7 +121,9 @@ footer { padding: 6px 18px; border-top: 1px solid var(--line); color: var(--soft
   main { flex-direction: column; }
   #view { flex: none; height: 64vh; min-height: 480px; }
   #legend { font-size: 12px; padding: 2px 8px; }
-  #shape, #shapeproblem, #legend { margin-left: 0; }
+  #shapeproblem, #legend { margin-left: 0; }
+  #cut { flex: none; border-left: 0; border-top: 1px solid var(--line); }
+  #cut canvas { flex: none; height: 78vw; }
   aside { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   #ct { flex-direction: column; }
   #panes { flex: none; grid-template: 48vh 24vh / 1fr 1fr; }

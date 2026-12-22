@@ -31,7 +31,7 @@ class PublishTest(unittest.TestCase):
                 self.assertIn(f"scans/{scan}/{f}", page)
         self.assertIn("data/lungs.glb", page)
         self.assertFalse([f for f in page if "my-own-patient" in f])
-        for private in ("design.md", "plan.md", "publish.sh", "scans/"):
+        for private in ("design.md", "plan.md", "reference.md", "publish.sh", "scans/"):
             self.assertNotIn(private, source)
 
 

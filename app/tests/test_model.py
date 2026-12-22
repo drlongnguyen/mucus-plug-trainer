@@ -42,6 +42,16 @@ class ModelTest(unittest.TestCase):
         self.assertLess(self.c("RB10", Z), self.c("RB8", Z), "RB10 is behind RB8")
         self.assertLess(self.c("RB9", X), self.c("RB7", X), "RB9 is lateral to RB7")
 
+    def test_rb7_runs_down_and_not_into_the_heart(self):
+        """From its origin to the middle of its branches, compared with CT patients 7 and 4. The source is 47 and 28 degrees off."""
+        points = self.nodes["airway_RB7"].sample(6000)
+        gap = np.abs(trimesh.proximity.closest_point(self.nodes["trunk_right"], points)[1])
+        way = points.mean(0) - points[np.argsort(gap)[:40]].mean(0)
+        for ct in ((-0.24, -0.93, 0.28), (0.07, -0.92, 0.39)):
+            angle = np.degrees(np.arccos(way @ np.array(ct) / np.linalg.norm(way) / np.linalg.norm(ct)))
+            self.assertLess(angle, 15, ct)
+        self.assertLess(points[:, X].max(), -20, "RB7 stays clear of the midline")
+
     def test_left_lung_anatomy(self):
         self.assertEqual(max((s for s in SEGS if s[0] == "L"), key=lambda s: self.c(s, Y)), "LB1_2")
         self.assertGreater(self.c("LB4", Y), self.c("LB5", Y), "LB4 is above LB5")

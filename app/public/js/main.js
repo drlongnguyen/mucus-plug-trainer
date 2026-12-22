@@ -1,14 +1,15 @@
-import { SEGMENTS, LOBES, SOURCE, TEXT_CHECKED, byId, label, segmentId, segmentLabel, siblings, vesselLabel } from './segments.js';
+import { SEGMENTS, LOBES, TEXT_CHECKED, byId, label, segmentId, segmentLabel, siblings, vesselLabel } from './segments.js';
 import { pickNext, makeAnswer, stats } from './quiz.js';
 import { createStore, browserFetch } from './store.js';
 import { createScene } from './scene.js';
+import { createCut } from './cutview.js';
 import { createCt, SCANS } from './ct.js';
 import { ctStats } from './ctquiz.js';
 import { $, el, segmentButtons } from './dom.js';
 
 const ASKED = '#ffd65c', RIGHT = '#6fd08c', WRONG = '#f07f78', CHOSEN = '#ffffff';
 
-let tab = 'explore', selected = null, view = null, ct = null;
+let tab = 'explore', selected = null, view = null, ct = null, cut = null;
 const quiz = { seg: null, answered: false };
 // On this Mac a small local program saves answers to a file. Online there is none, so the browser keeps them.
 const online = !['127.0.0.1', 'localhost'].includes(location.hostname);
@@ -19,6 +20,7 @@ const choice = name => $(`input[name=${name}]:checked`).value;
 // ---- Explore
 function select(id) {
   selected = id;
+  if (id && view && view.side !== 'both' && view.side !== byId(id).side) { $(`input[name=side][value=${byId(id).side}]`).checked = true; setSide(); }
   for (const b of $('#list').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === id);
   if (!id) {
     $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch or a lung segment, or choose a segment below. Drag to rotate, scroll to zoom. Click the background, or the same segment again, to see everything in colour.' }),
@@ -39,7 +41,7 @@ function select(id) {
         links('neighbours', [...s.neighbours, ...s.mayTouch], n => segmentLabel(n) + (s.mayTouch.includes(n) ? ' (contact varies)' : '')),
         el('dt', { textContent: 'Common variants' }), el('dd', { textContent: s.variants }),
         ...(s.model ? [el('dt', { textContent: 'About this 3D model' }), el('dd', { textContent: s.model })] : [])),
-      el('p', { className: 'check' }, 'Percentages: ', el('a', { href: SOURCE.url, target: '_blank', rel: 'noopener', textContent: SOURCE.text }), '.'),
+      el('p', { className: 'check' }, 'Percentages: ', ...s.sources.flatMap((x, i) => [i ? '; ' : '', el('a', { href: x.url, target: '_blank', rel: 'noopener', textContent: x.text })]), '.'),
       el('p', { className: 'check', textContent: TEXT_CHECKED ? `Text checked by ${TEXT_CHECKED}.` : 'Draft text, not yet checked by a radiologist.' }));
   }
   paint();
@@ -125,6 +127,7 @@ function showProgress() {
 // ---- shared
 function paint() {
   if (!view) return;
+  if (tab === 'explore') cut?.show(selected);
   if (tab === 'explore') {
     view.show({ colours: 'lobe', fade: Boolean(selected),
       marks: selected ? [{ id: selected, colour: CHOSEN, text: view.shape === 'lungs' ? segmentLabel(selected) : label(selected) }] : [] });
@@ -144,6 +147,7 @@ async function setShape() {
   if (!view) return;
   const call = ++shapeCall, want = tab === 'quiz' ? 'bronchi' : choice('shape'), say = text => { $('#shapeproblem').textContent = text; $('#shapeproblem').hidden = !text; };
   say(want === 'lungs' && view.shape !== 'lungs' ? 'Loading the 3D lungs…' : '');
+  if (want === 'bronchi') setSide('both');
   try {
     await view.setShape(want);
     if (call !== shapeCall) return; // something else was chosen meanwhile
@@ -155,31 +159,64 @@ async function setShape() {
     $('input[name=shape][value=bronchi]').checked = true;
     return;
   }
-  $('#shapenote').hidden = $('#seethrough').hidden = view.shape !== 'lungs';
+  $('#shapenote').hidden = $('#seethrough').hidden = $('#sides').hidden = view.shape !== 'lungs';
+  setSide();
   $('#view').dataset.shape = $('#explore').dataset.shape = view.shape;
   paint();
 }
 
-/** Arteries and veins belong to Explore only; the quiz never shows them. */
-let vesselCall = 0;
-async function setVessels() {
-  if (!view) return;
-  const call = ++vesselCall, kinds = tab === 'explore' ? [['#arteries', 'artery'], ['#veins', 'vein']].filter(([box]) => $(box).checked).map(k => k[1]) : [];
+/** One lung at a time, only while the lungs are shown. With one lung, "Right" and "Left" become its outer and inner side. */
+function setSide(side = view.shape === 'lungs' ? choice('side') : 'both') {
+  view.setSide(side);
+  $('#view').dataset.side = side;
+  for (const v of ['right', 'left']) $(`[data-view=${v}]`).textContent = side === 'both' ? { right: 'Right', left: 'Left' }[v] : v === side ? 'Outer side' : 'Inner side';
+  for (const v of ['above', 'below']) $(`[data-view=${v}]`).hidden = side === 'both';
+  $('.views').dataset.side = side; // the outer side comes first
+}
+
+/** Things that can be added to the 3D view belong to Explore only; the quiz never shows them.
+ * boxes: {'#checkbox': kind}; apply loads and shows them; then runs with the kinds that are on. */
+function adding(boxes, name, apply, then) {
+  let last = 0;
   const say = text => { $('#shapeproblem').textContent = text; $('#shapeproblem').hidden = !text; };
-  try {
-    await view.setVessels(kinds, () => call === vesselCall);
-    if (call !== vesselCall) return;
-    if (kinds.length) say('');
-  } catch (e) {
-    if (call !== vesselCall) return;
-    console.warn(e);
-    say('The vessels could not be loaded. Everything else still works.');
-    $('#arteries').checked = $('#veins').checked = false;
-    return;
-  }
+  return async () => {
+    if (!view) return;
+    const call = ++last, kinds = tab === 'explore' ? Object.keys(boxes).filter(b => $(b).checked).map(b => boxes[b]) : [];
+    try {
+      await apply(kinds, () => call === last);
+      if (call !== last) return;
+      if (kinds.length) say('');
+    } catch (e) {
+      if (call !== last) return;
+      console.warn(e);
+      say(`The ${name} could not be loaded. Everything else still works.`);
+      for (const b in boxes) $(b).checked = false;
+      return;
+    }
+    then(kinds);
+  };
+}
+const setVessels = adding({ '#arteries': 'artery', '#veins': 'vein' }, 'vessels', (...a) => view.setVessels(...a), kinds => {
   $('#view').dataset.vessels = $('#explore').dataset.vessels = kinds.join(' ');
   $('#legend').hidden = !kinds.length;
-}
+});
+const setOrgans = adding({ '#heart': 'heart', '#great': 'great' }, 'heart', (...a) => view.setOrgans(...a), kinds => {
+  $('#view').dataset.organs = kinds.join(' ');
+  $('#organnote').hidden = !kinds.includes('heart');
+});
+const setCut = adding({ '#cutting': 'cut' }, 'horizontal cut', async (kinds, current) => {
+  if (!kinds.length || cut) return;
+  $('#shapeproblem').textContent = 'Loading the horizontal cut…';
+  $('#shapeproblem').hidden = false;
+  const parts = await view.parts();
+  if (!current()) return;
+  $('#cut').hidden = false; // it needs a size before it can draw
+  cut = createCut($('#cut'), { parts, onPick: id => select(id === selected ? null : id), onLevel: y => view.setLevel(y) });
+}, kinds => {
+  $('#cut').hidden = !kinds.length;
+  view.setLevel(kinds.length ? cut.level() : null);
+  if (kinds.length) cut.show(selected);
+});
 
 function showTab(name) {
   tab = document.body.dataset.tab = name;
@@ -189,13 +226,12 @@ function showTab(name) {
   $('#progress').hidden = name !== 'progress';
   $('#ct').hidden = name !== 'ct';
   $('#view').hidden = $('aside').hidden = name === 'progress' || name === 'ct';
-  $('#shape').hidden = name !== 'explore';
   $('#tip').hidden = true;
   if (name === 'progress') { showProgress(); confirmedOn(SCANS.test).then(names => { testNames = names; if (tab === 'progress') showProgress(); }); }
   else if (name === 'ct') (ct ??= createCt({ store })).open();
   else if (name === 'quiz' && (!quiz.seg || quiz.answered)) ask();
   else paint();
-  if (name === 'explore' || name === 'quiz') { setShape(); setVessels(); }
+  if (view) { if (name === 'explore' || name === 'quiz') { setShape(); setVessels(); setOrgans(); } setCut(); }
 }
 
 function showUnsaved() {
@@ -233,7 +269,10 @@ async function start() {
   for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => view?.setView(b.dataset.view);
   for (const i of document.querySelectorAll('#quiz input')) i.onchange = ask;
   for (const i of document.querySelectorAll('#shape input[name=shape]')) i.onchange = setShape;
+  for (const i of document.querySelectorAll('#shape input[name=side]')) i.onchange = () => setSide();
   $('#arteries').onchange = $('#veins').onchange = setVessels;
+  $('#heart').onchange = $('#great').onchange = setOrgans;
+  $('#cutting').onchange = setCut;
   $('#seethrough input').oninput = e => view?.setSeeThrough(Number(e.target.value));
   $('#next').onclick = ask;
   if (online) $('footer').append(' Your quiz answers are saved only in this browser.');
@@ -246,6 +285,8 @@ async function start() {
     view.setSeeThrough(Number($('#seethrough input').value));
     await setShape();
     await setVessels();
+    await setOrgans();
+    await setCut();
     document.body.dataset.ready = 'true';
   } catch (e) {
     console.error(e);
