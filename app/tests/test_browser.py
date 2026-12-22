@@ -132,7 +132,7 @@ class BrowserTest(Browser):
 
     def test_lungs_recover_after_a_failed_load(self):
         self.page.route("**/lungs.glb", lambda r: r.fulfill(status=404))
-        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.get_by_role("radio", name="Lungs").click()  # not check(): the app switches back to Bronchi at once
         self.page.get_by_text("could not be loaded").wait_for(timeout=5000)
         self.page.unroute("**/lungs.glb")
         self.page.get_by_role("radio", name="Lungs").check()
@@ -191,6 +191,18 @@ class BrowserTest(Browser):
         a, b = (self.page.locator(s).bounding_box() for s in (".views", "#shape"))
         self.assertFalse(a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"] and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"])
         self.assertLessEqual(b["x"] + b["width"], 390)
+
+    def test_every_view_button_can_be_clicked_at_any_width(self):
+        self.page.get_by_role("radio", name="Lungs").check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        for w in (1440, 1100, 1017, 950, 901, 820, 390):
+            self.page.set_viewport_size({"width": w, "height": 844})
+            for name in ("front", "back", "right", "left"):
+                hit = self.page.evaluate("""n => { const b = document.querySelector(`[data-view=${n}]`), r = b.getBoundingClientRect();
+                    return [[.1, .5], [.5, .5], [.9, .5]].every(([x, y]) => b.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y))); }""", name)
+                self.assertTrue(hit, f"{name} is covered at {w} px")
+        self.page.set_viewport_size({"width": 1017, "height": 844})
+        self.shot("14-lungs-1017")
 
     def test_transparency_can_be_changed(self):
         slider = self.page.get_by_label("See-through")

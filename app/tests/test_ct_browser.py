@@ -26,6 +26,7 @@ class CtTest(Browser):
         self.tab("CT")
         self.page.get_by_role("radio", name=scan).check()
         self.page.wait_for_selector(f"#ct[data-scan='aeropath-{4 if scan == 'Tour scan' else 7}']", timeout=60000)
+        self.page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")  # first picture drawn
         self.meta = json.loads((SCANS / self.page.locator("#ct").get_attribute("data-scan") / "meta.json").read_text())
         if mode:
             self.page.get_by_role("radio", name=mode, exact=True).check()

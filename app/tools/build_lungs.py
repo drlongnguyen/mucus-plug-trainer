@@ -6,7 +6,8 @@ Data: BodyParts3D, (c) The Database Center for Life Science, CC Attribution 4.0 
 
 BodyParts3D has no lung surface, so the lungs are CONSTRUCTED from the same body: the space inside the
 ribs, above the diaphragm, outside the heart, great vessels, spine, trachea and oesophagus.
-Fissures are smooth surfaces that best separate the bronchi and arteries of two lobes. Inside a lobe, each
+The two right fissures are flat surfaces between the branches of the lobes, with the slope found on CT and set
+at rib landmarks; the left one is the smooth surface that best separates bronchi and arteries. Inside a lobe, each
 point goes to the segment whose bronchi or arteries are nearest, guided by the arrangement shown in anatomical
 atlases where the model has too few branches to decide. Everything here is an illustration.
 """
@@ -37,7 +38,13 @@ MIDDLE = ["aorta", "esophagus", "trachea", "superior vena cava", "pulmonary trun
 # through the front (90), the outer side (180) and the back (270).
 SECTORS = {"RB7": (-35, 48), "RB8": (48, 150), "RB9": (150, 225), "RB10": (225, 325),
            "LB7_8": (-25, 138), "LB9": (138, 220), "LB10": (220, 335)}
-GAIN = {"LB4": 22.0, "RB7": 10.0, "RB8": 16.0, "LB7_8": 8.0}  # mm: segments with few branches in the model reach this much further
+GAIN = {"LB4": 22.0, "RB7": 10.0, "RB8": 18.0, "LB7_8": 8.0}  # mm: segments with few branches in the model reach this much further
+STRAY = 15.0  # mm: a vessel whose middle lies further than this below the diaphragm is misplaced in the source
+# Right fissures: allowed slope from the horizontal and direction it falls towards (270 = forwards), in degrees.
+# Measured on CT patients AeroPath 7 and 4: horizontal 13 and 9 (towards 280, 258), right oblique 47 and 40
+# (252, 256), left oblique 56 and 50; 90% of each lies within 5 to 9 mm of a plane.
+HORIZONTAL = (range(0, 10), range(250, 291, 5))  # up to the flatter of the two: steeper lets RS3 reach too low
+OBLIQUE = (range(40, 57), range(245, 266, 5))
 PERICARDIUM = 5.0  # mm between the heart and the lung
 COVER = 24.0  # mm: lung between the chest wall and the sides of the heart
 NOTCH = 37.0  # mm from the midline to the left lung where the heart lies behind the 4th and 5th costal cartilages
@@ -69,7 +76,25 @@ def main(folder, out):
     def vein(e):
         return "vein" in files[e].read_text(encoding="utf8")[:900].lower()
 
-    tree = {s: cloud([e for c in WHOLE[s] for e in by_id[c] if not vein(e)], 2.0) for s in SEGMENTS}
+    # ---- leave out vessels that the source puts in the wrong place
+    under = read_obj(files[by_name["diaphragm"][0]]).vertices - carina
+    ribs = np.vstack([read_obj(files[e]).vertices for e in by_name["rib cage"]]) - carina
+    stray = set()
+    for s in SEGMENTS:
+        for e in dict.fromkeys(e for c in WHOLE[s] for e in by_id[c]):
+            head = files[e].read_text(encoding="utf8")[:900]
+            title = head.split("English name :")[1].split("\n")[0].strip()
+            if "bronch" in title.lower():
+                continue
+            c = (read_obj(files[e]).vertices - carina).mean(0)
+            over = under[np.hypot(under[:, 0] - c[0], under[:, 1] - c[1]) < 8]
+            low = len(over) and c[2] < over[:, 2].max() - STRAY
+            outside = (c < ribs.min(0)).any() or (c > ribs.max(0)).any() or (c[0] < 0) != (s[0] == "R")
+            if low or outside:
+                stray.add(e)
+                print(f"  left out: {e} {title} ({s}), middle at x {c[0]:.0f}, y {c[1]:.0f}, z {c[2]:.0f} mm,",
+                      f"{over[:, 2].max() - c[2]:.0f} mm below the diaphragm" if low else "outside the chest")
+    tree = {s: cloud([e for c in WHOLE[s] for e in by_id[c] if e not in stray and not vein(e)], 2.0) for s in SEGMENTS}
     air = {s: cloud([e for c in SEGMENTS[s] for e in by_id[c]], 2.0) for s in SEGMENTS}  # bronchi only: these shape the surface
     cage = cloud([e for n in CAGE for e in by_name[n]])
     lo = np.array([-165, cage[:, 1].min(), -230.0])
@@ -218,10 +243,38 @@ def main(folder, out):
         print("  fissure", "+".join(a), "|", "+".join(b), f"separates {100 * fit.score(np.vstack(P), np.r_[np.ones(6000), np.zeros(6000)]):.1f}% of the branches")
         return fit.predict(where) == 1
 
+    def flat(a, b, slopes, anchor, margin=3.0):
+        """True above a flat fissure: no bronchus of lobes `a` below it, none of lobes `b` above it, and as close
+        to `anchor` (a rib landmark) as that allows."""
+        A, B = (np.vstack([air[s][np.linalg.norm(air[s], axis=1) > 45] for l in g for s in LOBES[l]]) for g in (a, b))
+        best = None
+        for tilt in slopes[0]:
+            for turn in slopes[1]:
+                t, r = np.radians(tilt), np.radians(turn)
+                n = np.array([np.sin(t) * np.cos(r), np.sin(t) * np.sin(r), np.cos(t)])  # leans the way the surface falls
+                lowest, highest = np.percentile(A @ n, 0.5) - margin, np.percentile(B @ n, 99.5) + margin
+                if lowest < highest:
+                    continue
+                at = np.clip(anchor @ n, highest, lowest)
+                key = (round(abs(anchor @ n - at) / n[2]), -(lowest - highest))
+                if best is None or key < best[0]:
+                    best = key, n, at, tilt, turn
+        assert best, f"no flat fissure between {a} and {b} keeps every bronchus on its side"
+        _, n, at, tilt, turn = best
+        wrong = 100 * np.r_[A @ n < at, B @ n > at].mean()
+        front = (at - anchor[0] * n[0] - anchor[1] * n[1]) / n[2]
+        print("  fissure", "+".join(a), "|", "+".join(b), f"slope {tilt} towards {turn}, {wrong:.1f}% of the bronchi wrong,",
+              f"height at the landmark {front:.0f} (landmark {anchor[2]:.0f})")
+        return lambda where: where @ n > at
+
+    def cartilage(name, inner):
+        c = cloud(by_name[f"right {name} costal cartilage"])
+        return c[np.argsort(np.abs(c[:, 0]) * (1 if inner else -1))[:80]].mean(0)
+
     lobe = np.empty(len(pts), object)
     right = pts[:, 0] < 0
-    above = upper(("RUL", "RML"), ("RLL",), pts[right])
-    top = upper(("RUL",), ("RML",), pts[right])
+    above = flat(("RUL", "RML"), ("RLL",), OBLIQUE, cartilage("sixth", False), margin=1.0)(pts[right])  # meets the rib-cartilage joint
+    top = flat(("RUL",), ("RML",), HORIZONTAL, cartilage("fourth", True))(pts[right])
     lobe[right] = np.where(above, np.where(top, "RUL", "RML"), "RLL")
     lobe[~right] = np.where(upper(("LUL",), ("LLL",), pts[~right]), "LUL", "LLL")
     lobe[(lobe == "LUL") & (pts[:, 0] < NOTCH + 6) & (pts[:, 1] > depth.mean() - 12) & (pts[:, 2] < level["third"])] = "LLL"  # behind the heart

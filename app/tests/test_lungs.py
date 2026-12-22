@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
+from scipy.spatial import cKDTree
 
 DATA = Path(__file__).resolve().parents[1] / "public/data"
 SEGS = [f"RB{i}" for i in range(1, 11)] + ["LB1_2", "LB3", "LB4", "LB5", "LB6", "LB7_8", "LB9", "LB10"]
@@ -74,7 +75,7 @@ class LungsTest(unittest.TestCase):
         ("front", "R"): ((Z, 1), "1 3 4 5 8", 0.12), ("front", "L"): ((Z, 1), "1_2 3 4 5 7_8", 0.16),
         ("back", "R"): ((Z, -1), "1 2 6 9 10", 0.08), ("back", "L"): ((Z, -1), "1_2 6 9 10", 0.08),
         ("outer side", "R"): ((X, -1), "1 2 3 4 5 6 8 9", 0.12), ("outer side", "L"): ((X, 1), "1_2 3 4 5 6 7_8 9", 0.12),
-        ("inner side", "R"): ((X, 1), "1 3 5 6 7 10", 0.07), ("inner side", "L"): ((X, -1), "1_2 3 4 5 6 7_8 10", 0.07),
+        ("inner side", "R"): ((X, 1), "1 2 3 5 6 7 10", 0.07), ("inner side", "L"): ((X, -1), "1_2 3 4 5 6 7_8 10", 0.07),
     }
 
     def test_every_segment_is_where_the_atlas_shows_it(self):
@@ -101,6 +102,44 @@ class LungsTest(unittest.TestCase):
         p = p[p[:, Z] > 35]
         inner = np.abs(p[:, X]).argmin()
         self.assertLess(np.abs(p[inner, X]) - self.inner_edge("L", p[inner, Y], True), 10, "S4 reaches the inner border in front")
+
+    def fissure(self, upper, lower):
+        """Points where the surfaces of two groups of segments face each other."""
+        a, b = (np.vstack([self.lungs[f"region_{s}"].triangles_center for s in g]) for g in (upper, lower))
+        return a[cKDTree(b).query(a)[0] < 5]
+
+    def test_horizontal_fissure_is_nearly_flat_at_the_fourth_cartilage(self):
+        # CT patients 7 and 4: slope 13 and 9 degrees, 90% within 5 mm of a plane, front height -61 and -54 mm
+        p = self.fissure(("RB1", "RB2", "RB3"), ("RB4", "RB5"))
+        c = p.mean(0)
+        normal = np.linalg.svd(p - c, full_matrices=False)[2][2]
+        self.assertLess(np.degrees(np.arccos(abs(normal[Y]))), 17)
+        self.assertLess(np.percentile(np.abs((p - c) @ normal), 90), 8)
+        front = p[p[:, Z] > np.percentile(p[:, Z], 90)][:, Y].mean()
+        self.assertTrue(-66 < front < -46, front)
+
+    def test_rs5_not_rs3_forms_the_right_border_beside_the_heart(self):
+        level = self.fissure(("RB1", "RB2", "RB3"), ("RB4", "RB5"))[:, Y]
+        s3 = np.percentile(self.lungs["region_RB3"].vertices[:, Y], 3)
+        self.assertGreater(s3, level.mean() - 10, "RS3 runs down past the horizontal fissure")
+        owner = []
+        for y in np.arange(level.min() - 4, -92, -4):
+            edge = {}
+            for s in SEGS[:10]:
+                q = self.lungs[f"region_{s}"].triangles_center
+                q = q[(np.abs(q[:, Y] - y) < 4) & (q[:, Z] > 45)]
+                if len(q):
+                    edge[s] = np.abs(q[:, X]).min()
+            owner.append(min(edge, key=edge.get))
+        self.assertGreater(len(owner), 4)
+        self.assertGreater(owner.count("RB5") / len(owner), 0.8, owner)
+
+    def test_lobe_sizes(self):
+        # supine CT of 32 volunteers: middle lobe 6.6-13.8%, right lower lobe 22.3-34.0% of both lungs (PMC7490509, table 3)
+        ml = {s: self.lungs[f"region_{s}"].volume for s in SEGS}
+        share = lambda *g: 100 * sum(ml[s] for s in g) / sum(ml.values())
+        self.assertTrue(6.6 <= share("RB4", "RB5") <= 13.8, share("RB4", "RB5"))
+        self.assertGreaterEqual(share("RB6", "RB7", "RB8", "RB9", "RB10"), 22.3)
 
     def inner_edge(self, side, y, front):
         """Distance from the midline to one lung at height y, in front (or behind) of the middle of the heart."""

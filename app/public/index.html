@@ -23,6 +23,7 @@
 <main>
   <section id="view" aria-label="3D bronchial tree">
     <p id="loading">Loading the bronchial tree…</p>
+    <div class="viewbar">
     <div class="views" role="group" aria-label="View from">
       <button data-view="front">Front</button><button data-view="back">Back</button>
       <button data-view="right" title="From the patient's right">Right</button><button data-view="left" title="From the patient's left">Left</button>
@@ -32,8 +33,9 @@
       <label><input type="radio" name="shape" value="lungs"> Lungs</label>
       <label id="seethrough" hidden>See-through <input type="range" min="0" max="100" value="45"></label>
     </fieldset>
-    <p id="shapenote" hidden>Simulated lungs, shaped to fit this bronchial tree and the ribs, diaphragm and heart of the same model. Fissures and segment borders are estimated.</p>
     <p id="shapeproblem" role="status" hidden></p>
+    </div>
+    <p id="shapenote" hidden>Simulated lungs, shaped to fit this bronchial tree and the ribs, diaphragm and heart of the same model. Fissures and segment borders are estimated.</p>
     <div id="tip" hidden></div>
   </section>
   <aside>

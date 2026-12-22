@@ -29,7 +29,8 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 ## Know the limits
 
 - The anatomy text (`app/public/js/segments.js`) is a draft. It was revised after one round of comments and compared with the studies below, but has not been checked by a radiologist. Once it has, set `TEXT_CHECKED` in that file.
-- The 3D lungs in Explore are simulated: the model has no lung surface, so they were shaped from its ribs, diaphragm and heart, and the fissures and segment borders were estimated from its bronchi and arteries. The arrangement was compared with published anatomical plates; no artwork was copied.
+- The 3D lungs in Explore are simulated: the model has no lung surface, so they were shaped from its ribs, diaphragm and heart, and the fissures and segment borders were estimated from its bronchi and arteries. The arrangement was compared with published anatomical plates; no artwork was copied. The two right fissures are flat surfaces that keep the bronchi on their own side, with slopes measured on CT, set at the 4th and 6th rib cartilages. Lobe sizes lie within the range of 32 volunteers on supine CT (https://pmc.ncbi.nlm.nih.gov/articles/PMC7490509/).
+- Left out of the source model, because they lie about 15 cm below the diaphragm: FJ2041 and FJ2044, both "Right anterior segmental artery" (FMA8620).
 - The coloured segments on CT come from the real scan. The lobes were found by software and follow the visible fissures, usually within a few millimetres (the fissure between the right upper and middle lobes is very faint on patient 7). The borders between segments inside a lobe are estimates: every point goes to the nearest segmental bronchus. True borders follow the veins between segments.
 - Segments shown in grey on CT have an airway name that is in doubt on that scan: the reviewer was unsure, or this project held the name back because the segment map does not fit it.
 - The tree is one person's anatomy. Real patients vary. It shows no clear medial branch for LB7+8.
@@ -43,7 +44,7 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 
 ## For developers
 
-- Tests: `app/tests/run_all.sh`
+- Tests: `app/tests/run_all.sh`, or the same tests side by side: `app/tests/run_parallel.sh`
 - Rebuild the 3D model: see the top of `app/tools/build_model.py`.
 - Rebuild a CT scan: see the top of `app/tools/build_scan.py`. Rebuild the 3D lungs: `app/tools/build_lungs.py`. After a radiologist has checked the names, correct `app/tools/scan_names/<scan>.json` and fill in `check` (who, when, and which segments were confirmed). The built scan files are on the `gh-pages` branch, under `scans/`.
 

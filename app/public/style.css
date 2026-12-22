@@ -17,14 +17,16 @@ main { flex: 1; min-height: 0; display: flex; }
 #view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 #view canvas:active { cursor: grabbing; }
 #loading { position: absolute; inset: 40% 12% auto; text-align: center; color: var(--soft); }
-.views { position: absolute; z-index: 2; left: 14px; top: 12px; display: flex; gap: 4px; }
+.viewbar { position: absolute; z-index: 2; left: 14px; right: 14px; top: 12px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
+.viewbar > * { pointer-events: auto; }
+.views { display: flex; gap: 4px; }
 .views button { background: var(--panel); }
-#shape { position: absolute; z-index: 2; right: 14px; top: 12px; margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 12px; }
+#shape { position: relative; min-width: 0; max-width: 100%; margin: 0 0 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 12px; }
 #seethrough { display: flex; align-items: center; gap: 8px; }
 #seethrough input { width: 110px; accent-color: var(--accent); }
 #shape legend { position: absolute; clip-path: inset(50%); }
 #shapenote { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 10px; color: var(--soft); font-size: 13px; pointer-events: none; }
-#shapeproblem { position: absolute; z-index: 2; right: 14px; top: 54px; background: var(--panel); border-radius: 5px; padding: 4px 12px; }
+#shapeproblem { margin-left: auto; background: var(--panel); border-radius: 5px; padding: 4px 12px; }
 #here { margin-top: 9px; }
 #tip, .tag { position: absolute; z-index: 1; pointer-events: none; white-space: nowrap; background: rgb(16 20 23 / .88); border-radius: 4px; padding: 2px 8px; }
 .tag { left: 0; top: 0; }
@@ -109,8 +111,7 @@ footer { padding: 6px 18px; border-top: 1px solid var(--line); color: var(--soft
   body { height: auto; min-height: 100vh; }
   main { flex-direction: column; }
   #view { flex: none; height: 52vh; min-height: 400px; }
-  #shape { top: 58px; left: 14px; right: auto; }
-  #shapeproblem { top: 100px; left: 14px; right: auto; }
+  #shape, #shapeproblem { margin-left: 0; }
   aside { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   #ct { flex-direction: column; }
   #panes { flex: none; grid-template: 48vh 24vh / 1fr 1fr; }

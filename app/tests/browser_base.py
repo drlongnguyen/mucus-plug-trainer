@@ -1,5 +1,6 @@
 """Shared set-up for the browser tests: the real app, its server, and Chrome."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 18790
+PORT = int(os.environ.get("TEST_PORT", 18790))  # another port lets two test runs go side by side
+# 3D drawing: the Mac's own graphics by default; TEST_ANGLE=swiftshader draws in software, slower
+ANGLE = ["--use-angle=" + os.environ.get("TEST_ANGLE", "metal"), "--enable-unsafe-swiftshader"]
 URL = f"http://127.0.0.1:{PORT}/"
 SHOTS = Path(sys.argv.pop(sys.argv.index("--shots") + 1)) if "--shots" in sys.argv else None
 if SHOTS:
@@ -22,7 +25,7 @@ class Browser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pw = sync_playwright().start()
-        cls.browser = cls.pw.chromium.launch(channel="chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        cls.browser = cls.pw.chromium.launch(channel="chrome", args=ANGLE)
 
     @classmethod
     def tearDownClass(cls):
