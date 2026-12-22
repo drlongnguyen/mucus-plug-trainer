@@ -99,6 +99,12 @@ class VesselsTest(unittest.TestCase):
                     own = min(d[k] for k in SEGS if k[0] == near[0] and lobe[k] in {lobe[s] for s in segments(n)})
                     self.assertLess(own - d[near], 8, f"{n}: a piece runs beside {near}")
 
+    def test_veins_renamed_to_rb6_run_beside_rb6(self):
+        self.assertNotIn("vein_RB7", self.vessels)  # RB7 only shares a vein with RB10
+        self.assertIn("vein_RB7__RB10", self.vessels)
+        beside = [np.median(self.air["RB6"].query(m.sample(300))[0]) for m in self.vessels["vein_RB6"].split(only_watertight=False) if m.area > 60]
+        self.assertGreaterEqual(sum(d < 12 for d in beside), 3, beside)
+
     def test_shared_veins_run_along_the_border_of_their_two_segments(self):
         for n in self.vessels:
             if "__" in n:

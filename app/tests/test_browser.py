@@ -278,7 +278,7 @@ class BrowserTest(Browser):
         self.assertIn(name.split(" ")[0].replace("A", "B", 1) if name[0] == "R" else "LB", self.page.locator("#card h2").inner_text())
 
     def test_missing_vessels_are_stated_on_the_card(self):
-        for s, text in (("RB7", "no artery for RB7"), ("RB7", "in doubt"), ("RB6", "in doubt"), ("RB8", "in doubt")):
+        for s, text in (("RB7", "no artery for RB7"), ("RB7", "shares with RB10"), ("RB6", "in doubt"), ("RB8", "in doubt")):
             self.page.locator(f"#list [data-id='{s}']").click()
             self.assertIn(text, self.page.locator("#card").inner_text())
             self.page.locator(f"#list [data-id='{s}']").click()

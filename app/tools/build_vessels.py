@@ -31,8 +31,10 @@ VEINS = {
     "RB6": "8670", "RB7": "9422", "RB8": "8673", "RB9": "9425", "RB10": "9428",
     "LB1_2": "9437 9438", "LB3": "8667", "LB4": "8668", "LB5": "8669", "LB7_8": "8678", "LB9": "9450", "LB10": "9451"}
 # Named "Left posterior segmental vein" (LB1+2) in the source, but they join the inferior pulmonary vein and run
-# beside the LB6 bronchus in LS6: they are the vein of LB6.
-RENAMED = {"FJ2939": "LB6", "FJ2940": "LB6", "FJ2941": "LB6", "FJ2942": "LB6", "FJ2943": "LB6"}
+# beside the LB6 bronchus in LS6: they are the vein of LB6. Likewise two pieces named "Right medial basal segmental
+# vein" run in RS6, 6 to 10 mm from the RB6 bronchus and far from RB7.
+RENAMED = {"FJ2939": "LB6", "FJ2940": "LB6", "FJ2941": "LB6", "FJ2942": "LB6", "FJ2943": "LB6",
+           "FJ3054": "RB6", "FJ3055": "RB6"}
 NEAR, SHARE = 5.0, 0.4  # a vein is shared when this part of it lies within NEAR mm of both segments
 # Central vessels: only the mesh that carries the code itself, without the branches listed under it
 CENTRAL = {"artery_trunk": "8612", "artery_right": "50872 68197", "artery_left": "50873",
