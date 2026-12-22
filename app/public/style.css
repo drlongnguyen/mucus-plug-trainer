@@ -17,7 +17,7 @@ main { flex: 1; min-height: 0; display: flex; }
 #view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 #view canvas:active { cursor: grabbing; }
 #loading { position: absolute; inset: 40% 12% auto; text-align: center; color: var(--soft); }
-.viewbar { position: absolute; z-index: 2; left: 14px; right: 14px; top: 12px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
+.viewbar { position: absolute; z-index: 2; left: 14px; right: 14px; top: 12px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; pointer-events: none; }
 .viewbar > * { pointer-events: auto; }
 .views { display: flex; gap: 4px; }
 .views button { background: var(--panel); }
@@ -27,6 +27,8 @@ main { flex: 1; min-height: 0; display: flex; }
 #shape legend { position: absolute; clip-path: inset(50%); }
 #shapenote { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 10px; color: var(--soft); font-size: 13px; pointer-events: none; }
 #shapeproblem { margin-left: auto; background: var(--panel); border-radius: 5px; padding: 4px 12px; }
+#legend { margin-left: auto; background: var(--panel); border-radius: 5px; padding: 3px 12px; font-size: 13px; color: var(--soft); }
+#legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--c); margin: 0 5px 0 6px; vertical-align: -1px; }
 #here { margin-top: 9px; }
 #tip, .tag { position: absolute; z-index: 1; pointer-events: none; white-space: nowrap; background: rgb(16 20 23 / .88); border-radius: 4px; padding: 2px 8px; }
 .tag { left: 0; top: 0; }
@@ -52,7 +54,8 @@ h3::before { content: ""; width: 10px; height: 10px; border-radius: 2px; backgro
 #list button, #answers button, #ctlist button, #ctnames button { text-align: left; line-height: 1.3; }
 :is(#list, #ctlist) button[aria-pressed=true] { background: #e6eaec; color: #14181b; }
 #explore[data-shape=lungs] #list button { border-left: 6px solid var(--seg); }
-#explore[data-shape=lungs] #list h3::before { display: none; }
+#explore[data-shape=lungs] #list h3::before, #explore:not([data-vessels='']) #list h3::before { display: none; }
+#explore[data-shape=lungs]:not([data-vessels='']) #list button { border-left: 1px solid var(--line); }
 fieldset { border: 0; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 3px 14px; }
 legend { color: var(--soft); font-size: 13px; padding: 0; }
 #question { font-size: 18px; margin: 14px 0 6px; }
@@ -110,8 +113,9 @@ footer { padding: 6px 18px; border-top: 1px solid var(--line); color: var(--soft
 @media (max-width: 900px) {
   body { height: auto; min-height: 100vh; }
   main { flex-direction: column; }
-  #view { flex: none; height: 52vh; min-height: 400px; }
-  #shape, #shapeproblem { margin-left: 0; }
+  #view { flex: none; height: 64vh; min-height: 480px; }
+  #legend { font-size: 12px; padding: 2px 8px; }
+  #shape, #shapeproblem, #legend { margin-left: 0; }
   aside { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   #ct { flex-direction: column; }
   #panes { flex: none; grid-template: 48vh 24vh / 1fr 1fr; }

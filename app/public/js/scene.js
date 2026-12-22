@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/controls/OrbitControls.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { SEGMENTS, nodeId } from './segments.js';
-import { LOBE_COLOURS, SEGMENT_COLOURS } from './colours.js';
+import { LOBE_COLOURS, SEGMENT_COLOURS, STRUCTURE } from './colours.js';
 
 const TRUNK = '#8b949c', PLAIN = '#aab2b8', FADED = '#4a5259';
 const VIEWS = { front: [0, 0, 1], back: [0, 0, -1], right: [-1, 0, 0], left: [1, 0, 0] };
 const TRUNK_NAMES = { trunk_trachea: 'Trachea', trunk_right: 'Right main bronchus, bronchus intermedius and lobar bronchi', trunk_left: 'Left main bronchus and lobar bronchi',
-  trunk_middle_lobe: 'Middle lobe bronchus', trunk_lingula: 'Lingular bronchus', trunk_LB9_10: 'Common stem of LB9 and LB10' };
+  trunk_middle_lobe: 'Middle lobe bronchus', trunk_lingula: 'Lingular bronchus', trunk_LB9_10: 'Common stem of LB9 and LB10',
+  artery_trunk: 'Pulmonary trunk', artery_right: 'Right pulmonary artery', artery_left: 'Left pulmonary artery',
+  vein_right_superior: 'Right superior pulmonary vein', vein_right_inferior: 'Right inferior pulmonary vein',
+  vein_left_superior: 'Left superior pulmonary vein', vein_left_inferior: 'Left inferior pulmonary vein' };
 const CLICK_MOVE = 5;          // pixels; more than this is a rotation, not a click
 const NEAR = [0, 3, 6, 9];     // pixels; thin branches may be missed by this much
 
@@ -37,7 +40,7 @@ export async function createScene(box, { onPick, onHover }) {
     model.traverse(m => {
       if (!m.isMesh) return;
       const node = m.name || m.parent.name;
-      m.userData = { node, id: byNode.get(node.replace(/^(airway|region)_/, ''))?.id };
+      m.userData = { node, id: byNode.get(node.replace(/^(airway|region|artery|vein)_/, ''))?.id };
       m.material = material();
       meshes.push(m);
     });
@@ -66,6 +69,23 @@ export async function createScene(box, { onPick, onHover }) {
       centre: Object.fromEntries(meshes.map(m => [m.userData.id, middleOf(m)])), ...frame([...meshes, ...tree.meshes]) };
   }
   let now = shapes.bronchi, wanted = 'bronchi';
+
+  // Arteries and veins, loaded when first asked for; they can be added to both views.
+  let vessels = null, shown = [];
+  async function setVessels(kinds, current = () => true) {
+    if (kinds.length && !vessels) {
+      const { model, meshes } = await load('data/vessels.glb', () => new THREE.MeshStandardMaterial({ roughness: 0.55 }));
+      if (!vessels) {
+        meshes.forEach(m => { m.userData.vessel = m.userData.node.split('_')[0]; m.visible = false; });
+        scene.add(model);
+        vessels = meshes;
+      }
+    }
+    if (!current()) return;
+    shown = kinds;
+    for (const m of vessels ?? []) m.visible = shown.includes(m.userData.vessel);
+    if (last) show();
+  }
 
   // ---- drawing, only when something changed
   let queued = false, labels = [];
@@ -136,8 +156,8 @@ export async function createScene(box, { onPick, onHover }) {
       for (let k = 0; k < (d ? 8 : 1); k++) {
         const x = e.clientX - r.left + d * Math.cos(k * Math.PI / 4), y = e.clientY - r.top + d * Math.sin(k * Math.PI / 4);
         ray.setFromCamera(point.set(x / r.width * 2 - 1, 1 - y / r.height * 2), camera);
-        const hit = ray.intersectObjects(now.targets, false)[0]?.object.userData;
-        if (hit?.id) return { kind: 'segment', id: hit.id };
+        const hit = ray.intersectObjects(shown.length ? [...now.targets, ...vessels.filter(m => m.visible)] : now.targets, false)[0]?.object.userData;
+        if (hit?.id) return { kind: 'segment', id: hit.id, vessel: hit.vessel };
         if (hit) trunk ??= { kind: 'trunk', name: TRUNK_NAMES[hit.node] };
       }
       if (trunk) return trunk;
@@ -159,23 +179,30 @@ export async function createScene(box, { onPick, onHover }) {
   canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerleave', () => onHover(null));
 
-  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest. */
+  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest.
+   * While vessels are shown, everything is coloured by structure instead: red and blue would clash with S1 and S3. */
   let last = null;
   function show(next = last) {
     last = next;
     const { colours, marks = [], fade = false } = next;
-    const marked = new Map(marks.map(m => [m.id, m])), lungs = now.name === 'lungs';
+    const marked = new Map(marks.map(m => [m.id, m])), lungs = now.name === 'lungs', structure = shown.length > 0;
     for (const t of tree.meshes) {
       const id = t.userData.id, s = id && byNode.get(nodeId(id)), strong = marked.get(id);
-      const normal = !s ? TRUNK : lungs ? SEGMENT_COLOURS[id] : colours === 'lobe' ? LOBE_COLOURS[s.lobe] : PLAIN;
+      const normal = structure ? (fade ? TRUNK : STRUCTURE.bronchus) : !s ? TRUNK : lungs ? SEGMENT_COLOURS[id] : colours === 'lobe' ? LOBE_COLOURS[s.lobe] : PLAIN;
       t.material.color.set(strong?.colour ?? (fade && s ? FADED : normal));
       t.material.emissive.set(strong?.colour ?? '#000000');
       t.material.emissiveIntensity = 0.25;
     }
+    for (const m of vessels ?? []) if (m.visible) {
+      const { id, vessel } = m.userData, strong = id && marked.has(id), dim = fade && !strong;
+      m.material.color.set(STRUCTURE[vessel]).multiplyScalar(dim ? (id ? 0.12 : 0.16) : 1);
+      m.material.emissive.set(strong ? STRUCTURE[vessel] : '#000000');
+      m.material.emissiveIntensity = 0.35;
+    }
     for (const m of now.regions) { // all see-through; the chosen one stands out, the others go dark
       const strong = marked.has(m.userData.id);
-      m.material.color.set(fade && !strong ? '#39424a' : SEGMENT_COLOURS[m.userData.id]);
-      m.material.opacity = fade && !strong ? 0.05 : solid;
+      m.material.color.set(fade && !strong ? '#39424a' : structure ? STRUCTURE.lung : SEGMENT_COLOURS[m.userData.id]);
+      m.material.opacity = fade && !strong ? 0.05 : solid * (structure ? 0.3 : 1); // pale lungs, so the vessels stay clear
       m.renderOrder = strong ? 2 : 1;
     }
     for (const c of shapes.lungs?.covers ?? []) c.visible = lungs && !fade;
@@ -203,7 +230,7 @@ export async function createScene(box, { onPick, onHover }) {
 
   resize();
   setView('front');
-  return { show, setView, setShape, setSeeThrough, get shape() { return now.name; } };
+  return { show, setView, setShape, setSeeThrough, setVessels, get shape() { return now.name; } };
 }
 
 function farthestPoint(mesh, from) {

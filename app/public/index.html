@@ -31,15 +31,18 @@
     <fieldset id="shape"><legend>Show</legend>
       <label><input type="radio" name="shape" value="bronchi" checked> Bronchi</label>
       <label><input type="radio" name="shape" value="lungs"> Lungs</label>
+      <label><input type="checkbox" id="arteries"> Arteries</label>
+      <label><input type="checkbox" id="veins"> Veins</label>
       <label id="seethrough" hidden>See-through <input type="range" min="0" max="100" value="45"></label>
     </fieldset>
     <p id="shapeproblem" role="status" hidden></p>
+    <p id="legend" hidden><i style="--c: #ece2c8"></i>bronchi <i style="--c: #3f7fe8"></i>arteries <i style="--c: #e2433b"></i>veins. Blue = blood low in oxygen.</p>
     </div>
     <p id="shapenote" hidden>Simulated lungs, shaped to fit this bronchial tree and the ribs, diaphragm and heart of the same model. Fissures and segment borders are estimated.</p>
     <div id="tip" hidden></div>
   </section>
   <aside>
-    <div id="explore">
+    <div id="explore" data-vessels="">
       <div id="card"></div>
       <div id="list"></div>
     </div>

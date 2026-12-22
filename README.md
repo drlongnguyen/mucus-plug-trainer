@@ -15,7 +15,7 @@ To review the anatomy text, choose each segment in Explore and check what it ari
 1. Double-click `Start Trainer.command`. The app opens in your browser. It works offline.
 2. Keep the Terminal window open while you use the app. Close that window to stop it.
 
-- **Explore:** click a branch or choose a segment to see its name, where it arises, its neighbours and common variants. Drag to rotate, scroll to zoom.
+- **Explore:** arteries (blue) and veins (red) can be added to the bronchi or the lungs. Click a branch or choose a segment to see its name, where it arises, its neighbours and common variants. Drag to rotate, scroll to zoom.
 - **Quiz:** name the yellow branch, or find a named branch on the tree. Segments you get wrong come back more often.
 - **CT:** scroll a real chest CT in three linked views. Once a radiologist has checked the airway names on a scan, a tour leads to each segment, and you can practise finding and naming them without labels.
 - **Progress:** your last 40 questions against the 90% target, and results per segment.
@@ -30,6 +30,7 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 
 - The anatomy text (`app/public/js/segments.js`) is a draft. It was revised after one round of comments and compared with the studies below, but has not been checked by a radiologist. Once it has, set `TEXT_CHECKED` in that file.
 - The 3D lungs in Explore are simulated: the model has no lung surface, so they were shaped from its ribs, diaphragm and heart, and the fissures and segment borders were estimated from its bronchi and arteries. The arrangement was compared with published anatomical plates; no artwork was copied. The two right fissures are flat surfaces that keep the bronchi on their own side, with slopes measured on CT, set at the 4th and 6th rib cartilages. Lobe sizes lie within the range of 32 volunteers on supine CT (https://pmc.ncbi.nlm.nih.gov/articles/PMC7490509/).
+- Arteries and veins come from the same source model, 190 meshes, none drawn in. The source has no artery for RB7 and no vein for LB6. It gives each vein to one segment, although veins run between segments.
 - Left out of the source model, because they lie about 15 cm below the diaphragm: FJ2041 and FJ2044, both "Right anterior segmental artery" (FMA8620).
 - The coloured segments on CT come from the real scan. The lobes were found by software and follow the visible fissures, usually within a few millimetres (the fissure between the right upper and middle lobes is very faint on patient 7). The borders between segments inside a lobe are estimates: every point goes to the nearest segmental bronchus. True borders follow the veins between segments.
 - Segments shown in grey on CT have an airway name that is in doubt on that scan: the reviewer was unsure, or this project held the name back because the segment map does not fit it.
@@ -46,6 +47,6 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 
 - Tests: `app/tests/run_all.sh`, or the same tests side by side: `app/tests/run_parallel.sh`
 - Rebuild the 3D model: see the top of `app/tools/build_model.py`.
-- Rebuild a CT scan: see the top of `app/tools/build_scan.py`. Rebuild the 3D lungs: `app/tools/build_lungs.py`. After a radiologist has checked the names, correct `app/tools/scan_names/<scan>.json` and fill in `check` (who, when, and which segments were confirmed). The built scan files are on the `gh-pages` branch, under `scans/`.
+- Rebuild a CT scan: see the top of `app/tools/build_scan.py`. Rebuild the 3D lungs: `app/tools/build_lungs.py`; the vessels: `app/tools/build_vessels.py`. After a radiologist has checked the names, correct `app/tools/scan_names/<scan>.json` and fill in `check` (who, when, and which segments were confirmed). The built scan files are on the `gh-pages` branch, under `scans/`.
 
 3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. 3D display: three.js (MIT).

@@ -1,4 +1,4 @@
-import { SEGMENTS, LOBES, SOURCE, TEXT_CHECKED, byId, label, segmentId, segmentLabel, siblings } from './segments.js';
+import { SEGMENTS, LOBES, SOURCE, TEXT_CHECKED, byId, label, segmentId, segmentLabel, siblings, vesselLabel } from './segments.js';
 import { pickNext, makeAnswer, stats } from './quiz.js';
 import { createStore, browserFetch } from './store.js';
 import { createScene } from './scene.js';
@@ -160,6 +160,27 @@ async function setShape() {
   paint();
 }
 
+/** Arteries and veins belong to Explore only; the quiz never shows them. */
+let vesselCall = 0;
+async function setVessels() {
+  if (!view) return;
+  const call = ++vesselCall, kinds = tab === 'explore' ? [['#arteries', 'artery'], ['#veins', 'vein']].filter(([box]) => $(box).checked).map(k => k[1]) : [];
+  const say = text => { $('#shapeproblem').textContent = text; $('#shapeproblem').hidden = !text; };
+  try {
+    await view.setVessels(kinds, () => call === vesselCall);
+    if (call !== vesselCall) return;
+    if (kinds.length) say('');
+  } catch (e) {
+    if (call !== vesselCall) return;
+    console.warn(e);
+    say('The vessels could not be loaded. Everything else still works.');
+    $('#arteries').checked = $('#veins').checked = false;
+    return;
+  }
+  $('#view').dataset.vessels = $('#explore').dataset.vessels = kinds.join(' ');
+  $('#legend').hidden = !kinds.length;
+}
+
 function showTab(name) {
   tab = document.body.dataset.tab = name;
   for (const b of document.querySelectorAll('[role=tab]')) b.setAttribute('aria-selected', b.dataset.tab === name);
@@ -174,7 +195,7 @@ function showTab(name) {
   else if (name === 'ct') (ct ??= createCt({ store })).open();
   else if (name === 'quiz' && (!quiz.seg || quiz.answered)) ask();
   else paint();
-  if (name === 'explore' || name === 'quiz') setShape();
+  if (name === 'explore' || name === 'quiz') { setShape(); setVessels(); }
 }
 
 function showUnsaved() {
@@ -197,7 +218,7 @@ function onHover(hit, e) {
   const tip = $('#tip');
   tip.hidden = tab !== 'explore' || !hit || hit.kind === 'none';
   if (tip.hidden) return;
-  tip.textContent = hit.kind === 'segment' ? (view.shape === 'lungs' ? segmentLabel : label)(hit.id) : hit.name;
+  tip.textContent = hit.vessel && hit.kind === 'segment' ? vesselLabel(hit.id, hit.vessel) : hit.kind === 'segment' ? (view.shape === 'lungs' ? segmentLabel : label)(hit.id) : hit.name;
   const r = $('#view').getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
   tip.style.left = `${Math.min(x + 14, r.width - tip.offsetWidth - 6)}px`;
@@ -209,6 +230,7 @@ async function start() {
   for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => view?.setView(b.dataset.view);
   for (const i of document.querySelectorAll('#quiz input')) i.onchange = ask;
   for (const i of document.querySelectorAll('#shape input[name=shape]')) i.onchange = setShape;
+  $('#arteries').onchange = $('#veins').onchange = setVessels;
   $('#seethrough input').oninput = e => view?.setSeeThrough(Number(e.target.value));
   $('#next').onclick = ask;
   if (online) $('footer').append(' Your quiz answers are saved only in this browser.');
@@ -220,6 +242,7 @@ async function start() {
     $('#loading').remove();
     view.setSeeThrough(Number($('#seethrough input').value));
     await setShape();
+    await setVessels();
     document.body.dataset.ready = 'true';
   } catch (e) {
     console.error(e);

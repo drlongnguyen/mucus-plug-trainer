@@ -195,6 +195,7 @@ class BrowserTest(Browser):
     def test_every_view_button_can_be_clicked_at_any_width(self):
         self.page.get_by_role("radio", name="Lungs").check()
         self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
+        self.vessels()
         for w in (1440, 1100, 1017, 950, 901, 820, 390):
             self.page.set_viewport_size({"width": w, "height": 844})
             for name in ("front", "back", "right", "left"):
@@ -203,6 +204,106 @@ class BrowserTest(Browser):
                 self.assertTrue(hit, f"{name} is covered at {w} px")
         self.page.set_viewport_size({"width": 1017, "height": 844})
         self.shot("14-lungs-1017")
+
+    # ---- Arteries and veins
+
+    def hues(self):
+        """Clearly coloured pixels of the 3D view; other = green, used only for lobes and segments (shaded ivory looks yellowish)."""
+        self.page.mouse.move(5, 5)
+        self.page.wait_for_timeout(300)
+        im = Image.open(io.BytesIO(self.page.screenshot(clip=self.page.locator("#view canvas").bounding_box()))).convert("RGB").resize((400, 320), Image.NEAREST).convert("HSV")
+        n = dict(blue=0, red=0, other=0)
+        for h, s, v in im.getdata():
+            if s > 95 and v > 100:
+                k = "blue" if 135 <= h <= 175 else "red" if h <= 12 or h >= 243 else "other" if 45 <= h <= 125 else None
+                if k:
+                    n[k] += 1
+        return n
+
+    def vessels(self, arteries=True, veins=True):
+        for name, on in (("Arteries", arteries), ("Veins", veins)):
+            self.page.get_by_label(name).set_checked(on)
+        want = " ".join(k for k, on in (("artery", arteries), ("vein", veins)) if on)
+        self.page.wait_for_selector(f"#view[data-vessels='{want}']", timeout=15000, state="attached")
+
+    def test_vessels_are_off_at_first_and_coloured_by_structure_when_on(self):
+        self.assertFalse(self.page.get_by_label("Arteries").is_checked() or self.page.get_by_label("Veins").is_checked())
+        self.assertFalse(self.page.locator("#legend").is_visible())
+        for shape in ("Bronchi", "Lungs"):
+            self.page.get_by_role("radio", name=shape).check()
+            self.page.wait_for_selector(f"#view[data-shape={shape.lower()}]", timeout=15000)
+            self.vessels(True, False)
+            a = self.hues()
+            self.vessels(False, True)
+            v = self.hues()
+            self.vessels()
+            both = self.hues()
+            self.shot(f"15-vessels-{shape.lower()}")
+            self.assertGreater(a["blue"], 800, shape)
+            self.assertLess(a["red"], 60, shape)
+            self.assertGreater(v["red"], 500, shape)
+            self.assertLess(v["blue"], 60, shape)
+            self.assertGreater(min(both["blue"], both["red"]), 400, shape)
+            self.assertLess(both["other"], 60, f"{shape}: lobe or segment colours are still shown")
+        self.assertIn("low in oxygen", self.page.locator("#legend").inner_text())
+        self.vessels(False, False)
+        self.page.get_by_role("button", name="Back", exact=True).click()  # RS2 is large and green from behind
+        self.assertGreater(self.hues()["other"], 1000)  # segment colours are back
+        self.assertFalse(self.page.locator("#legend").is_visible())
+        self.assertEqual(self.errors, [])
+
+    def test_choosing_a_segment_lights_its_bronchus_artery_and_vein(self):
+        self.vessels()
+        everything = self.hues()
+        self.page.locator("#list [data-id='RB10']").click()
+        one = self.hues()
+        self.shot("16-vessels-RB10")
+        self.assertTrue(30 < one["blue"] < everything["blue"] * 0.5, (one, everything))
+        self.assertTrue(30 < one["red"] < everything["red"] * 0.6, (one, everything))
+
+    def test_vessels_have_names_and_can_be_clicked(self):
+        self.vessels()
+        box, tip, seen = self.page.locator("#view canvas").bounding_box(), self.page.locator("#tip"), {}
+        for iy in range(18, 90, 3):
+            for ix in range(10, 90, 3):
+                x, y = box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100
+                self.page.mouse.move(x, y)
+                if tip.is_visible():
+                    seen.setdefault(tip.inner_text(), (x, y))
+        self.assertGreater(len([s for s in seen if s.endswith("segmental artery")]), 6, sorted(seen))
+        self.assertGreater(len([s for s in seen if s.endswith("segmental vein")]), 4, sorted(seen))
+        self.assertTrue([s for s in seen if s in ("Pulmonary trunk", "Right pulmonary artery", "Left pulmonary artery")], sorted(seen))
+        name, spot = next((s, p) for s, p in seen.items() if s.endswith("segmental artery"))
+        self.page.mouse.click(*spot)
+        self.assertIn(name.split(" ")[0].replace("A", "B", 1) if name[0] == "R" else "LB", self.page.locator("#card h2").inner_text())
+
+    def test_missing_vessels_are_stated_on_the_card(self):
+        for s, text in (("RB7", "no artery for RB7"), ("LB6", "no vein for LB6")):
+            self.page.locator(f"#list [data-id='{s}']").click()
+            self.assertIn(text, self.page.locator("#card").inner_text())
+
+    def test_the_quiz_never_shows_vessels(self):
+        def slow(route):
+            self.page.wait_for_timeout(500)
+            route.continue_()
+        self.page.route("**/vessels.glb", slow)
+        self.page.get_by_label("Arteries").check()
+        self.tab("Quiz")
+        self.page.wait_for_timeout(2000)
+        self.assertEqual(self.page.locator("#view").get_attribute("data-vessels"), "")
+        self.assertLess(self.hues()["blue"], 30)
+        self.assertFalse(self.page.locator("#legend").is_visible())
+        self.tab("Explore")
+        self.page.wait_for_selector("#view[data-vessels=artery]", timeout=15000)
+
+    def test_vessels_recover_after_a_failed_load(self):
+        self.page.route("**/vessels.glb", lambda r: r.fulfill(status=404))
+        self.page.get_by_label("Veins").click()
+        self.page.get_by_text("vessels could not be loaded").wait_for(timeout=5000)
+        self.assertFalse(self.page.get_by_label("Veins").is_checked())
+        self.page.unroute("**/vessels.glb")
+        self.vessels(False, True)
+        self.assertFalse(self.page.get_by_text("vessels could not be loaded").is_visible())
 
     def test_transparency_can_be_changed(self):
         slider = self.page.get_by_label("See-through")

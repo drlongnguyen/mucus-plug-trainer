@@ -53,6 +53,28 @@ WALL = 1.0   # mm between the ribs and the lung
 AROUND = 9.0   # mm of lung beyond the ends of the branches
 
 
+def misplaced(files, by_id, by_name, carina):
+    """Vessel meshes that the source puts in the wrong place: far below the diaphragm or outside the chest."""
+    under = read_obj(files[by_name["diaphragm"][0]]).vertices - carina
+    ribs = np.vstack([read_obj(files[e]).vertices for e in by_name["rib cage"]]) - carina
+    stray = set()
+    for s in SEGMENTS:
+        for e in dict.fromkeys(e for c in WHOLE[s] for e in by_id[c]):
+            head = files[e].read_text(encoding="utf8")[:900]
+            title = head.split("English name :")[1].split("\n")[0].strip()
+            if "bronch" in title.lower():
+                continue
+            c = (read_obj(files[e]).vertices - carina).mean(0)
+            over = under[np.hypot(under[:, 0] - c[0], under[:, 1] - c[1]) < 8]
+            low = len(over) and c[2] < over[:, 2].max() - STRAY
+            outside = (c < ribs.min(0)).any() or (c > ribs.max(0)).any() or (c[0] < 0) != (s[0] == "R")
+            if low or outside:
+                stray.add(e)
+                print(f"  left out: {e} {title} ({s}), middle at x {c[0]:.0f}, y {c[1]:.0f}, z {c[2]:.0f} mm,",
+                      f"{over[:, 2].max() - c[2]:.0f} mm below the diaphragm" if low else "outside the chest")
+    return stray
+
+
 def main(folder, out):
     folder = Path(folder)
     files = {p.stem: p for p in folder.rglob("*.obj")}
@@ -76,24 +98,7 @@ def main(folder, out):
     def vein(e):
         return "vein" in files[e].read_text(encoding="utf8")[:900].lower()
 
-    # ---- leave out vessels that the source puts in the wrong place
-    under = read_obj(files[by_name["diaphragm"][0]]).vertices - carina
-    ribs = np.vstack([read_obj(files[e]).vertices for e in by_name["rib cage"]]) - carina
-    stray = set()
-    for s in SEGMENTS:
-        for e in dict.fromkeys(e for c in WHOLE[s] for e in by_id[c]):
-            head = files[e].read_text(encoding="utf8")[:900]
-            title = head.split("English name :")[1].split("\n")[0].strip()
-            if "bronch" in title.lower():
-                continue
-            c = (read_obj(files[e]).vertices - carina).mean(0)
-            over = under[np.hypot(under[:, 0] - c[0], under[:, 1] - c[1]) < 8]
-            low = len(over) and c[2] < over[:, 2].max() - STRAY
-            outside = (c < ribs.min(0)).any() or (c > ribs.max(0)).any() or (c[0] < 0) != (s[0] == "R")
-            if low or outside:
-                stray.add(e)
-                print(f"  left out: {e} {title} ({s}), middle at x {c[0]:.0f}, y {c[1]:.0f}, z {c[2]:.0f} mm,",
-                      f"{over[:, 2].max() - c[2]:.0f} mm below the diaphragm" if low else "outside the chest")
+    stray = misplaced(files, by_id, by_name, carina)
     tree = {s: cloud([e for c in WHOLE[s] for e in by_id[c] if e not in stray and not vein(e)], 2.0) for s in SEGMENTS}
     air = {s: cloud([e for c in SEGMENTS[s] for e in by_id[c]], 2.0) for s in SEGMENTS}  # bronchi only: these shape the surface
     cage = cloud([e for n in CAGE for e in by_name[n]])

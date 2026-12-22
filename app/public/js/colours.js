@@ -4,4 +4,6 @@ export const LOBE_COLOURS = { RUL: '#58a6e0', RML: '#e8b44a', RLL: '#5dbb93', LU
 const BY_NUMBER = { 1: '#e5484f', 2: '#72b84a', 3: '#3f9fdc', 4: '#ecdfb4', 5: '#df8a5a', 6: '#b48fd0', 7: '#2aa57c', 8: '#f4d232', 9: '#96705a', 10: '#f59538' };
 export const SEGMENT_COLOURS = Object.fromEntries([...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`RB${n}`, BY_NUMBER[n]]),
   ['LB1+2', BY_NUMBER[1]], ...[3, 4, 5, 6, 9, 10].map(n => [`LB${n}`, BY_NUMBER[n]]), ['LB7+8', BY_NUMBER[8]]]);
+// By structure, used while arteries or veins are shown. Blue = blood low in oxygen, as in atlases.
+export const STRUCTURE = { bronchus: '#ece2c8', artery: '#3f7fe8', vein: '#e2433b', lung: '#aab4bc' };
 export const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
