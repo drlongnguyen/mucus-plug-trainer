@@ -207,7 +207,10 @@ setInterval(() => { if (store.unsaved) store.retry(); }, 5000);
 addEventListener('beforeunload', e => { if (store.unsaved) e.preventDefault(); });
 
 function onPick(hit) {
-  if (tab === 'explore') { if (hit.kind !== 'trunk') select(hit.id ?? null); return; }
+  if (tab === 'explore') { // a shared vein: each click goes to the other of its two segments
+    if (hit.kind !== 'trunk') select((hit.vessel && hit.ids.find(id => id !== selected)) || (hit.id ?? null));
+    return;
+  }
   if (choice('mode') !== 'find' || quiz.answered) return;
   if (hit.kind === 'segment') answer(hit.id);
   else if (hit.kind === 'trunk') $('#feedback').replaceChildren(el('p', { textContent: `That is part of: ${hit.name}. Go further out, to a segmental branch.` }));
@@ -218,7 +221,7 @@ function onHover(hit, e) {
   const tip = $('#tip');
   tip.hidden = tab !== 'explore' || !hit || hit.kind === 'none';
   if (tip.hidden) return;
-  tip.textContent = hit.vessel && hit.kind === 'segment' ? vesselLabel(hit.id, hit.vessel) : hit.kind === 'segment' ? (view.shape === 'lungs' ? segmentLabel : label)(hit.id) : hit.name;
+  tip.textContent = hit.vessel && hit.kind === 'segment' ? vesselLabel(hit.ids, hit.vessel) : hit.kind === 'segment' ? (view.shape === 'lungs' ? segmentLabel : label)(hit.id) : hit.name;
   const r = $('#view').getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
   tip.style.left = `${Math.min(x + 14, r.width - tip.offsetWidth - 6)}px`;

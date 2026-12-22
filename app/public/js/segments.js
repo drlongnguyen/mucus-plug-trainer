@@ -33,12 +33,13 @@ export const SEGMENTS = [
   seg('RB5', 'medial', 'RML', 'Middle lobe bronchus', ['RB3', 'RB4', 'RB8'],
     'The middle lobe bronchus usually divides into RB4 and RB5. In about 4% of people RB5 divides early, so three openings are seen.'),
   seg('RB6', 'superior', 'RLL', 'Right lower lobe bronchus, from its back wall near the level of the middle lobe bronchus', ['RB2', 'RB7', 'RB8', 'RB9', 'RB10'],
-    SUBSUPERIOR('right', 44)),
+    SUBSUPERIOR('right', 44), { model: 'Some veins named after RB6 in the source run beside the basal bronchi, so their names are in doubt.' }),
   seg('RB7', 'medial basal', 'RLL', 'Right basal trunk, from its medial side, usually as the first branch', ['RB6', 'RB8', 'RB10'],
     'Usually small. It may arise as two separate branches (about 5%) or share a stem with RB8 (about 3%), so it can lack an origin of its own.',
-    { model: 'This model has no artery for RB7: the source data does not contain one.' }),
+    { model: 'This model has no artery for RB7: the source data does not contain one. The vein named after RB7 in the source runs beside RB6, so its name is in doubt.' }),
   seg('RB8', 'anterior basal', 'RLL', 'Right basal trunk', ['RB4', 'RB5', 'RB6', 'RB7', 'RB9'],
-    'In most people RB8 arises alone while RB9 and RB10 share a stem (about 72%). In about 6% it shares a stem with RB9.'),
+    'In most people RB8 arises alone while RB9 and RB10 share a stem (about 72%). In about 6% it shares a stem with RB9.',
+    { model: 'The vein named after RB8 in the source runs beside RB10, so its name is in doubt.' }),
   seg('RB9', 'lateral basal', 'RLL', 'Right basal trunk, often by a stem shared with RB10', ['RB6', 'RB8', 'RB10'],
     'Shares a stem with RB10 in about 80% of people, and with RB8 in about 6%. In about 7% RB8, RB9 and RB10 divide at one point.'),
   seg('RB10', 'posterior basal', 'RLL', 'Right basal trunk, often by a stem shared with RB9', ['RB6', 'RB7', 'RB9'],
@@ -52,7 +53,7 @@ export const SEGMENTS = [
   seg('LB5', 'inferior lingular', 'LUL', 'Lingular bronchus (lower division of the left upper lobe bronchus)', ['LB4', 'LB7+8'],
     'LB4 and LB5 usually share the lingular bronchus. In about 4% of people they arise separately from the left upper lobe bronchus, and in about 7% there is an extra lingular branch.'),
   seg('LB6', 'superior', 'LLL', 'Left lower lobe bronchus, from its back wall, usually its first branch', ['LB1+2', 'LB7+8', 'LB9', 'LB10'],
-    SUBSUPERIOR('left', 37), { model: 'This model has no vein for LB6: the source data does not contain one.' }),
+    SUBSUPERIOR('left', 37)),
   seg('LB7+8', 'anteromedial basal', 'LLL', 'Left basal trunk', ['LB4', 'LB5', 'LB6', 'LB9', 'LB10'],
     'The medial and anterior basal bronchi share a stem in about 8 in 10 people. Less often LB7 arises separately, and in about 3% no separate LB7 is found. They still count as one segment.',
     { model: 'This model shows no clear medial branch. The piece named “left medial basal” in the source data runs forwards and outwards.' }),
@@ -72,5 +73,6 @@ export const nodeId = id => id.replace('+', '_');
 export const segmentId = id => id.replace('B', 'S');
 export const label = id => `${id} ${byId(id).name}`;
 /** RA3 anterior segmental artery, RV3 anterior segmental vein */
-export const vesselLabel = (id, kind) => `${id.replace('B', kind === 'artery' ? 'A' : 'V')} ${byId(id).name} segmental ${kind}`;
+export const vesselLabel = (ids, kind) => ids.length > 1 ? `Vein between ${ids.map(segmentId).join(' and ')} (approximate)` : one(ids[0], kind);
+const one = (id, kind) => `${id.replace('B', kind === 'artery' ? 'A' : 'V')} ${byId(id).name} segmental ${kind}`;
 export const segmentLabel = id => `${segmentId(id)} ${byId(id).name}`;

@@ -278,9 +278,40 @@ class BrowserTest(Browser):
         self.assertIn(name.split(" ")[0].replace("A", "B", 1) if name[0] == "R" else "LB", self.page.locator("#card h2").inner_text())
 
     def test_missing_vessels_are_stated_on_the_card(self):
-        for s, text in (("RB7", "no artery for RB7"), ("LB6", "no vein for LB6")):
+        for s, text in (("RB7", "no artery for RB7"), ("RB7", "in doubt"), ("RB6", "in doubt"), ("RB8", "in doubt")):
             self.page.locator(f"#list [data-id='{s}']").click()
             self.assertIn(text, self.page.locator("#card").inner_text())
+            self.page.locator(f"#list [data-id='{s}']").click()
+        self.page.locator("#list [data-id='LB6']").click()
+        self.assertNotIn("no vein", self.page.locator("#card").inner_text())
+
+    def test_a_shared_vein_names_both_segments_and_lights_for_both(self):
+        self.vessels(False, True)
+        self.page.get_by_role("button", name="Right", exact=True).click()
+        box, tip, spot = self.page.locator("#view canvas").bounding_box(), self.page.locator("#tip"), None
+        for iy in range(20, 90, 2):
+            for ix in range(15, 90, 2):
+                x, y = box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100
+                self.page.mouse.move(x, y)
+                if tip.is_visible() and tip.inner_text().startswith("Vein between"):
+                    spot, name = (x, y), tip.inner_text()
+                    break
+            if spot:
+                break
+        self.assertIsNotNone(spot)
+        self.assertRegex(name, r"^Vein between [RL]S\S+ and [RL]S\S+ \(approximate\)$")
+        both = [w.replace("S", "B", 1) for w in (name.split(" ")[2], name.split(" ")[4])]
+        seen = []
+        for _ in both:  # each click goes to the other of the two
+            self.page.mouse.click(*spot)
+            seen.append(self.page.locator("#card h2 b").inner_text())
+            self.page.wait_for_timeout(250)
+            im = Image.open(io.BytesIO(self.page.screenshot())).convert("RGB")
+            near = [im.getpixel((round(spot[0]) + i, round(spot[1]) + j)) for i in range(-10, 11) for j in range(-10, 11)]  # clicks beside a thin vein count
+            r, g, b = max(near, key=lambda c: c[0] - c[1])
+            self.assertTrue(r > 170 and r > 1.8 * g, (seen, (r, g, b)))  # bright red, not dimmed
+        self.assertEqual(set(seen), set(both))
+        self.shot("17-shared-vein")
 
     def test_the_quiz_never_shows_vessels(self):
         def slow(route):

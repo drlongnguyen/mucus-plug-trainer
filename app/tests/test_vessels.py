@@ -10,8 +10,13 @@ DATA = Path(__file__).resolve().parents[1] / "public/data"
 SEGS = [f"RB{i}" for i in range(1, 11)] + ["LB1_2", "LB3", "LB4", "LB5", "LB6", "LB7_8", "LB9", "LB10"]
 LOBES = {"RUL": "RB1 RB2 RB3", "RML": "RB4 RB5", "RLL": "RB6 RB7 RB8 RB9 RB10", "LUL": "LB1_2 LB3 LB4 LB5", "LLL": "LB6 LB7_8 LB9 LB10"}
 CENTRAL = {"artery_trunk", "artery_right", "artery_left", "vein_right_superior", "vein_right_inferior", "vein_left_superior", "vein_left_inferior"}
-MISSING = {"artery_RB7", "vein_LB6"}  # BodyParts3D 4.0 has no mesh for these; they must not be made up
+MISSING = {"artery_RB7"}  # BodyParts3D 4.0 has no mesh for it; it must not be made up
 X, Y, Z = 0, 1, 2  # +X patient's left, +Y up, +Z front; mm from the carina
+
+
+def segments(node):
+    """The segments a vessel belongs to: one, or two for a vein that runs between them."""
+    return [] if node in CENTRAL else node.split("_", 1)[1].split("__")
 
 
 def load(name):
@@ -28,8 +33,13 @@ class VesselsTest(unittest.TestCase):
         cls.air = {s: cKDTree(cls.tree[f"airway_{s}"].sample(4000)) for s in SEGS}
 
     def test_every_vessel_of_the_source_is_there_and_nothing_else(self):
-        want = {f"{k}_{s}" for k in ("artery", "vein") for s in SEGS} - MISSING | CENTRAL
-        self.assertEqual(set(self.vessels), want)
+        shared = {n for n in self.vessels if "__" in n}  # vein_RB4__RB5 runs between RS4 and RS5
+        self.assertEqual({n for n in self.vessels if n.startswith("artery")}, {f"artery_{s}" for s in SEGS} - MISSING | {n for n in CENTRAL if n.startswith("artery")})
+        self.assertTrue({n for n in CENTRAL if n.startswith("vein")} <= set(self.vessels))
+        self.assertGreater(len(shared), 7)
+        for s in SEGS:
+            self.assertTrue(any(s in segments(n) for n in self.vessels if n.startswith("vein")), f"no vein for {s}")
+        self.assertAlmostEqual(sum(len(m.faces) for m in self.vessels.values()), 70000, delta=3000)  # all 190 pieces, none lost
         self.assertLessEqual((DATA / "vessels.glb").stat().st_size, 3_000_000)
 
     def test_right_and_left_are_not_swapped(self):
@@ -69,9 +79,34 @@ class VesselsTest(unittest.TestCase):
         lobe = {s: l for l, m in LOBES.items() for s in m.split()}
         for n, p in self.points.items():
             if n.startswith("vein") and n not in CENTRAL:
-                s = n[5:]
-                d = {k: np.median(self.air[k].query(p)[0]) for k in SEGS if k[0] == s[0]}
-                self.assertEqual(lobe[min(d, key=d.get)], lobe[s], n)
+                d = {k: np.median(self.air[k].query(p)[0]) for k in SEGS if k[0] == segments(n)[0][0]}
+                self.assertIn(lobe[min(d, key=d.get)], {lobe[s] for s in segments(n)}, n)
+
+    def test_no_piece_of_a_vein_lies_in_another_lobe(self):
+        # checked piece by piece: a median over the whole vein once hid that veins of LB6 were named LB1+2 in the source
+        lobe = {s: l for l, m in LOBES.items() for s in m.split()}
+        for n, m in self.vessels.items():
+            if n.startswith("vein") and n not in CENTRAL:
+                for piece in m.split(only_watertight=False):
+                    if piece.area < 150:
+                        continue
+                    p = piece.sample(300)
+                    p = p[np.linalg.norm(p, axis=1) > 45]
+                    if len(p) < 100:
+                        continue
+                    d = {k: np.median(self.air[k].query(p)[0]) for k in SEGS if k[0] == segments(n)[0][0]}
+                    near = min(d, key=d.get)
+                    own = min(d[k] for k in SEGS if k[0] == near[0] and lobe[k] in {lobe[s] for s in segments(n)})
+                    self.assertLess(own - d[near], 8, f"{n}: a piece runs beside {near}")
+
+    def test_shared_veins_run_along_the_border_of_their_two_segments(self):
+        for n in self.vessels:
+            if "__" in n:
+                a, b = segments(n)
+                self.assertTrue(any({a, b} <= set(m.split()) for m in LOBES.values()), f"{n} would cross a fissure")
+                p = self.points[n][::3]
+                away = [np.where(self.lungs[f"region_{s}"].contains(p), 0, cKDTree(self.lungs[f"region_{s}"].sample(6000)).query(p)[0]) for s in (a, b)]
+                self.assertGreater((np.maximum(*away) < 6).mean(), 0.38, n)
 
     def test_left_atrium_side_and_heart_side(self):
         # the arteries leave in front of the bronchi, the lower veins enter behind and below the carina
