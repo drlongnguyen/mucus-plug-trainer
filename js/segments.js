@@ -36,7 +36,7 @@ export const SEGMENTS = [
     SUBSUPERIOR('right', 44), { model: 'Some veins named after RB6 in the source run beside the basal bronchi, so their names are in doubt.' }),
   seg('RB7', 'medial basal', 'RLL', 'Right basal trunk, from its medial side, usually as the first branch', ['RB6', 'RB8', 'RB10'],
     'Usually small. It may arise as two separate branches (about 5%) or share a stem with RB8 (about 3%), so it can lack an origin of its own.',
-    { model: 'This model has no artery for RB7: the source data does not contain one. The vein named after RB7 in the source runs beside RB6, so its name is in doubt.' }),
+    { model: 'This model has no artery for RB7: the source data does not contain one. It also has no vein of its own here, only the one it shares with RB10.' }),
   seg('RB8', 'anterior basal', 'RLL', 'Right basal trunk', ['RB4', 'RB5', 'RB6', 'RB7', 'RB9'],
     'In most people RB8 arises alone while RB9 and RB10 share a stem (about 72%). In about 6% it shares a stem with RB9.',
     { model: 'The vein named after RB8 in the source runs beside RB10, so its name is in doubt.' }),
