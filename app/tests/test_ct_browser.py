@@ -39,11 +39,34 @@ class CtTest(Browser):
 
     def click_voxel(self, v):
         """Scroll the axial view to the slice and click the voxel, as a person would (zoom 1, not panned)."""
-        self.page.locator("[data-plane=axial] input[type=range]").fill(str(v[2]))
+        self.page.locator("[data-plane=axial] input[type=range]").fill(str(self.meta["size"][2] - 1 - v[2]))  # the slider runs from top to base
         box, n, sp = self.page.locator("[data-plane=axial] canvas").bounding_box(), self.meta["size"], self.meta["spacing"]
         s = min(box["width"] / (n[0] * sp[0]), box["height"] / (n[1] * sp[1]))
         self.page.mouse.click(box["x"] + box["width"] / 2 + (v[0] - n[0] / 2) * sp[0] * s,
                               box["y"] + box["height"] / 2 + (v[1] - n[1] / 2) * sp[1] * s)
+
+    def test_sliders_run_from_top_to_base_front_to_back_and_right_to_left(self):
+        """As in the horizontal cut of Explore and in CT viewers. Voxels: x to the patient's left, y to the back, z to the head."""
+        self.ct()
+        n = self.meta["size"]
+        for plane, axis, ends, first, last in (("axial", 2, ["Top", "Base"], n[2] - 1, 0), ("coronal", 1, ["Front", "Back"], 0, n[1] - 1), ("sagittal", 0, ["Right", "Left"], 0, n[0] - 1)):
+            slider = self.page.locator(f"[data-plane={plane}] input[type=range]")
+            self.assertEqual(self.page.locator(f"[data-plane={plane}] .level span").all_inner_texts(), ends)
+            slider.fill("0")
+            self.assertEqual(self.cross()[axis], first, plane)
+            slider.fill(slider.get_attribute("max"))
+            self.assertEqual(self.cross()[axis], last, plane)
+        axial = self.page.locator("[data-plane=axial] input[type=range]")
+        axial.fill("100")
+        z = self.cross()[2]
+        for key, step in (("ArrowUp", 1), ("ArrowDown", -1), ("ArrowRight", -1), ("ArrowLeft", 1)):
+            axial.press(key)
+            self.assertEqual(self.cross()[2], z + step, key)
+            axial.fill("100")
+        self.page.locator("[data-plane=axial] canvas").hover()
+        self.page.mouse.wheel(0, 120)  # down the wheel: towards the base, the slider goes the same way
+        self.page.wait_for_timeout(150)
+        self.assertGreater(int(axial.input_value()), 100)
 
     def test_scrolling_and_clicking_move_the_cross_in_all_views(self):
         self.ct()

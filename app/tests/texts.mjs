@@ -26,6 +26,7 @@ export function texts() {
   // put together from pieces
   for (const x of ['vessels', 'heart', 'CT slices']) add(`The ${x} could not be loaded. Everything else still works.`, 'main.js');
   for (const x of ['Axial', 'Coronal', 'Sagittal']) [x, `${x} slice. Arrow keys scroll.`, `${x} slice number`].forEach(y => add(y, 'ctview.js'));
+  for (const x of ['Top', 'Base', 'Front', 'Back', 'Right', 'Left']) add(x, 'volume.js');
   for (const x of ['Segment', 'practise', 'right', 'wrong', 'not sure', 'should be']) add(x, 'main.js, ct.js');
   // the data
   for (const s of SEGMENTS) [s.name, s.how, s.variants, s.model, ...s.sources.map(x => x.text)].forEach(x => add(x, s.id));

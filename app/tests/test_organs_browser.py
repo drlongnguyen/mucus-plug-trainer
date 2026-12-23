@@ -199,6 +199,10 @@ class OrgansTest(Browser):
         self.page.locator("#cut .level input").focus()
         self.page.keyboard.press("ArrowRight")
         self.assertEqual(at(), -51)
+        self.page.keyboard.press("ArrowUp")  # up is up, although the slider lies flat
+        self.assertEqual(at(), -50)
+        self.page.keyboard.press("ArrowDown")
+        self.assertEqual(at(), -51)
         box = self.page.locator("#cut canvas").bounding_box()
         self.page.mouse.move(box["x"] + 100, box["y"] + 100)
         self.page.mouse.wheel(0, 100)

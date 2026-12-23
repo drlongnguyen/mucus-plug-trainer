@@ -5,6 +5,17 @@ import { t } from './i18n.js';
 export const $ = s => document.querySelector(s);
 export const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
+/** A slider that lies flat but stands for a height: its left end is the top. The keys up and down must still go up and down. */
+export function upIsUp(slider) {
+  slider.addEventListener('keydown', e => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    slider.value = Number(slider.value) + step;
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
 /** Buttons for the 18 segments, grouped by lobe; with `large` also for the large bronchi: those of a lobe before its segments, the central ones first. */
 export function segmentButtons(box, side, onClick, { large = false } = {}) {
   const bronchi = list => (large ? list : []).map(b => {

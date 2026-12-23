@@ -4,11 +4,12 @@ import { t } from './i18n.js';
 // Voxels run x to the patient's left, y to the back, z to the head (see tools/build_scan.py).
 export const WINDOWS = { lung: { level: -600, width: 1500 }, mediastinum: { level: 40, width: 400 } };
 
+// ends: what lies at the left and right end of the slider; down: the slider runs against the numbers, from top to base
 // axis: the direction you scroll; u, v: directions across and down the picture; up: v runs upwards
 export const PLANES = {
-  axial: { axis: 2, u: 0, v: 1, up: false, sides: ['R', 'L', 'A', 'P'], label: 'Axial' },
-  coronal: { axis: 1, u: 0, v: 2, up: true, sides: ['R', 'L', 'S', 'I'], label: 'Coronal' },
-  sagittal: { axis: 0, u: 1, v: 2, up: true, sides: ['A', 'P', 'S', 'I'], label: 'Sagittal' },
+  axial: { axis: 2, u: 0, v: 1, up: false, sides: ['R', 'L', 'A', 'P'], label: 'Axial', ends: ['Top', 'Base'], down: true },
+  coronal: { axis: 1, u: 0, v: 2, up: true, sides: ['R', 'L', 'S', 'I'], label: 'Coronal', ends: ['Front', 'Back'] },
+  sagittal: { axis: 0, u: 1, v: 2, up: true, sides: ['A', 'P', 'S', 'I'], label: 'Sagittal', ends: ['Right', 'Left'] },
 };
 
 export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), onProgress = () => {} } = {}) {
