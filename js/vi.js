@@ -19,8 +19,21 @@ export const VI = {
   'Simulated lungs: surface and fissures from a real CT (AeroPath patient 7), bent to fit ribs, diaphragm and heart of this body, as in quiet breathing. Segment borders are estimated.':
     'Phổi mô phỏng: bề mặt và rãnh liên thuỳ lấy từ CT thật (AeroPath bệnh nhân 7), uốn cho khớp với xương sườn, cơ hoành và tim của mô hình này, ở tư thế thở nhẹ. Ranh giới phân thuỳ là ước tính.',
   'Heart at rest, lying down. Ventricular walls rebuilt from the position of the coronary vessels.': 'Tim lúc nghỉ, tư thế nằm. Thành tâm thất được dựng lại theo vị trí mạch vành.',
-  '3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. CT:': 'Mô hình 3D: BodyParts3D, © The Database Center for Life Science, giấy phép CC Attribution 4.0 International. CT:',
-  AeroPath: 'AeroPath', ', CC BY 4.0, adapted. For learning only, not for clinical use.': ', CC BY 4.0, đã chỉnh sửa. Chỉ dùng để học, không dùng trong lâm sàng.',
+  '3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International, changed. CT: AeroPath (CC BY 4.0) and LIDC-IDRI (CC BY 3.0), changed.':
+    'Mô hình 3D: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International, đã chỉnh sửa. CT: AeroPath (CC BY 4.0) và LIDC-IDRI (CC BY 3.0), đã chỉnh sửa.',
+  'For learning only, not for clinical use.': 'Chỉ dùng để học, không dùng trong lâm sàng.',
+
+  // ---- credits
+  'Credits and licences': 'Nguồn và giấy phép', Close: 'Đóng', 'Changed:': 'Đã chỉnh sửa:', 'Full list with the licence texts': 'Danh sách đầy đủ kèm nội dung giấy phép', and: 'và', Programs: 'Phần mềm', '3D display:': 'Hiển thị 3D:', 'Anatomy texts': 'Nội dung giải phẫu',
+  'This app builds on the work of others. Their licences allow it, as long as they are named and changes are stated. They have not checked or endorsed this app.': 'Ứng dụng này dựa trên công trình của nhiều tác giả khác. Giấy phép của họ cho phép sử dụng, với điều kiện ghi tên tác giả và nêu rõ những chỗ đã chỉnh sửa. Họ chưa kiểm tra và không xác nhận hay bảo trợ ứng dụng này.',
+  '3D model of bronchi, vessels and heart': 'Mô hình 3D phế quản, mạch máu và tim',
+  'only the parts needed were taken; bronchi divided and named, RB7 turned; walls of the ventricles rebuilt; vessels joined into smooth surfaces, some of them moved.': 'chỉ lấy những phần cần dùng; phế quản được chia đoạn và đặt tên, RB7 được xoay lại; thành tâm thất được dựng lại; các mạch máu được nối thành bề mặt trơn, một số mạch được dời chỗ.',
+  'CT scans of patients 4 and 7': 'Phim CT của bệnh nhân 4 và 7',
+  'cropped, resampled, stored as compressed pictures; names of airways, lobes, segments and organs added. The lung surface and fissures of patient 7, bent to fit, are used for the 3D lungs.': 'cắt bớt, lấy mẫu lại, lưu dưới dạng ảnh nén; thêm tên đường thở, thuỳ, phân thuỳ và cơ quan. Bề mặt phổi và rãnh liên thuỳ của bệnh nhân 7, sau khi uốn cho khớp, được dùng cho phổi 3D.',
+  'Reading cases, scans': 'Ca tự đọc: phim CT', 'cropped, very thin slices averaged in pairs, stored as compressed pictures; lobes added.': 'cắt bớt, gộp trung bình từng cặp lát rất mỏng, lưu dưới dạng ảnh nén; thêm các thuỳ phổi.',
+  'We acknowledge the National Cancer Institute and the Foundation for the National Institutes of Health, and their critical role in the creation of the free publicly available LIDC/IDRI Database.': 'Chúng tôi ghi nhận Viện Ung thư Quốc gia (National Cancer Institute) và Quỹ của Viện Y tế Quốc gia Hoa Kỳ (Foundation for the National Institutes of Health), cùng vai trò quyết định của họ trong việc xây dựng cơ sở dữ liệu LIDC/IDRI công khai và miễn phí.',
+  'Reading cases, key of the mucus plugs': 'Ca tự đọc: đáp án nút nhầy', 'each plug stored as a list of points; its lobe and an estimate of its segment added.': 'mỗi nút nhầy được lưu thành danh sách điểm; thêm thuỳ và phân thuỳ ước tính.',
+  'Lobes, vessels and organs on CT were found with': 'Thuỳ phổi, mạch máu và cơ quan trên CT được nhận diện bằng', 'Facts from published studies, in our own words. Each card names its sources.': 'Dữ kiện từ các nghiên cứu đã công bố, diễn đạt bằng lời của chúng tôi. Mỗi thẻ đều ghi nguồn.',
 
   // ---- CT slices in Explore
   'Real CT slice': 'Lát cắt CT thật', 'Horizontal CT slice, seen from below': 'Lát cắt CT ngang, nhìn từ dưới lên', 'Level of the cut': 'Mức cắt', Top: 'Đỉnh', Base: 'Đáy',
