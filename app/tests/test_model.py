@@ -4,11 +4,20 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
+from scipy.spatial import cKDTree
 
 GLB = Path(__file__).resolve().parents[1] / "public/data/model.glb"
 SEGS = [f"RB{i}" for i in range(1, 11)] + ["LB1_2", "LB3", "LB4", "LB5", "LB6", "LB7_8", "LB9", "LB10"]
 # stems shared by two segments -> those segments
 STEMS = {"trunk_middle_lobe": ("RB4", "RB5"), "trunk_lingula": ("LB4", "LB5"), "trunk_LB9_10": ("LB9", "LB10")}
+# every large bronchus -> the segments that start directly from it
+FROM = {"trunk_right_main": (), "trunk_right_upper": ("RB1", "RB2", "RB3"), "trunk_intermedius": (), "trunk_right_lower": ("RB6",),
+        "trunk_right_basal": ("RB7", "RB8", "RB9", "RB10"), "trunk_left_main": (), "trunk_left_upper": (), "trunk_left_upper_division": ("LB1_2", "LB3"),
+        "trunk_left_lower": ("LB6",), "trunk_left_basal": ("LB7_8",), **STEMS}
+# where one large bronchus goes over into the next
+JOINTS = [("trunk_right_main", "trunk_right_upper"), ("trunk_right_main", "trunk_intermedius"), ("trunk_intermedius", "trunk_right_lower"),
+          ("trunk_right_lower", "trunk_right_basal"), ("trunk_left_main", "trunk_left_upper"), ("trunk_left_main", "trunk_left_lower"),
+          ("trunk_left_upper", "trunk_left_upper_division"), ("trunk_left_lower", "trunk_left_basal"), ("trunk_intermedius", "trunk_middle_lobe")]
 X, Y, Z = 0, 1, 2  # +X patient's left, +Y up, +Z front
 
 
@@ -22,7 +31,7 @@ class ModelTest(unittest.TestCase):
         return self.nodes[f"airway_{seg}"].triangles_center.mean(0)[axis]
 
     def test_has_every_named_part(self):
-        want = {f"airway_{s}" for s in SEGS} | {"trunk_trachea", "trunk_right", "trunk_left"} | set(STEMS)
+        want = {f"airway_{s}" for s in SEGS} | {"trunk_trachea"} | set(FROM)
         self.assertEqual(set(self.nodes), want)
         for n, m in self.nodes.items():
             self.assertGreater(len(m.faces), 50, n)
@@ -45,7 +54,7 @@ class ModelTest(unittest.TestCase):
     def test_rb7_runs_down_and_not_into_the_heart(self):
         """From its origin to the middle of its branches, compared with CT patients 7 and 4. The source is 47 and 28 degrees off."""
         points = self.nodes["airway_RB7"].sample(6000)
-        gap = np.abs(trimesh.proximity.closest_point(self.nodes["trunk_right"], points)[1])
+        gap = np.abs(trimesh.proximity.closest_point(self.nodes["trunk_right_basal"], points)[1])
         way = points.mean(0) - points[np.argsort(gap)[:40]].mean(0)
         for ct in ((-0.24, -0.93, 0.28), (0.07, -0.92, 0.39)):
             angle = np.degrees(np.arccos(way @ np.array(ct) / np.linalg.norm(way) / np.linalg.norm(ct)))
@@ -59,21 +68,59 @@ class ModelTest(unittest.TestCase):
         self.assertLess(self.c("LB10", Z), self.c("LB7_8", Z), "LB10 is behind LB7+8")
 
     def test_shared_stems_belong_to_no_single_segment(self):
-        trunks = {n: m for n, m in self.nodes.items() if n.startswith("trunk_")}
+        trunks = {n: cKDTree(np.vstack([m.sample(60000), m.vertices])) for n, m in self.nodes.items() if n.startswith("trunk_")}
         for s in SEGS:
             pts = self.nodes[f"airway_{s}"].sample(6000)
-            gap = {n: np.abs(trimesh.proximity.closest_point(m, pts)[1]).min() for n, m in trunks.items()}
+            gap = {n: t.query(pts)[0].min() for n, t in trunks.items()}
             self.assertLess(min(gap.values()), 1.5, f"{s} starts from no trunk or stem")
-            for stem, children in STEMS.items():
+            for stem, children in FROM.items():
                 if s in children:
-                    self.assertEqual(min(gap, key=gap.get), stem, s)
+                    self.assertLess(gap[stem], min(gap.values()) + 0.3, f"{s} starts from {stem}")
         for stem in STEMS:
             length = np.ptp(self.nodes[stem].vertices, axis=0).max()
             self.assertTrue(8 < length < 40, f"{stem} {length:.0f} mm")
 
+    def rim(self, n):
+        m = self.nodes[n]
+        return {tuple(p) for p in np.round(m.vertices[np.unique(m.edges_sorted[trimesh.grouping.group_rows(m.edges_sorted, require_count=1)])], 4)}
+
+    def test_large_bronchi_are_as_long_as_on_ct(self):
+        """From border to border. Main bronchi: 5% to 95% of 503 adults on CT (doi 10.1186/s13037-025-00450-2), left also of 2107 (doi 10.1371/journal.pone.0123177);
+        intermediate bronchus: the same 2107. Others: the two open CT scans, wide limits, because the ends are a matter of convention."""
+        border = {(a, b): np.mean([*(self.rim(a) & self.rim(b))], axis=0) for a, b in JOINTS}
+        start = {b: p for (_, b), p in border.items()} | {"trunk_right_main": np.zeros(3), "trunk_left_main": np.zeros(3)}
+        for n, to, low, high in (("right_main", "intermedius", 18, 33), ("left_main", "left_upper", 34, 62), ("intermedius", "right_lower", 16, 45), ("right_lower", "right_basal", 4, 16),
+                                 ("left_upper", "left_upper_division", 8, 20), ("left_lower", "left_basal", 8, 20), ("right_upper", None, 12, 24), ("middle_lobe", None, 12, 32),
+                                 ("left_upper_division", None, 8, 20), ("right_basal", None, 18, 36), ("left_basal", None, 18, 36)):
+            way = (np.array([border[f"trunk_{n}", f"trunk_{to}"]]) if to else self.nodes[f"trunk_{n}"].vertices) - start[f"trunk_{n}"]
+            length = np.percentile(np.linalg.norm(way, axis=1), 95)
+            self.assertTrue(low < length < high, f"{n} {length:.0f} mm")
+
+    def test_large_bronchi_lie_as_on_ct(self):
+        at = {n[6:]: m.triangles_center.mean(0) for n, m in self.nodes.items() if n.startswith("trunk_")}
+        self.assertGreater(at["right_upper"][Y], at["left_upper"][Y] + 8, "the right upper lobe bronchus lies higher than the left")
+        self.assertGreater(at["left_upper_division"][Y], at["lingula"][Y], "the lingular bronchus is the lower of the two")
+        self.assertGreater(at["middle_lobe"][Z], at["right_lower"][Z] + 8, "the middle lobe bronchus runs to the front")
+        self.assertGreater(at["intermedius"][Y], at["right_lower"][Y])
+        for side, sign in (("right", -1), ("left", 1)):
+            self.assertGreater(sign * at[f"{side}_upper"][X], sign * at[f"{side}_main"][X], "an upper lobe bronchus lies further out than its main bronchus")
+
+    def test_large_bronchi_fit_together_without_a_gap(self):
+        """Neighbours share the same points along their border, and nothing of the surface got lost."""
+        rim = {n: self.rim(n) for n in FROM}
+        for a, b in JOINTS:
+            self.assertGreater(len(rim[a] & rim[b]), 5, f"{a}, {b}")
+        for n in FROM:  # what is open borders on a neighbour, except at the trachea and where a segment begins
+            if n in ("trunk_right_lower", "trunk_left_lower", "trunk_intermedius"):
+                self.assertFalse(rim[n] - set().union(*(rim[k] for k in FROM if k != n)), n)
+        for a, b in JOINTS:  # smooth light across the border
+            A, B = ({tuple(p): q for p, q in zip(np.round(self.nodes[n].vertices, 4), self.nodes[n].vertex_normals)} for n in (a, b))
+            for p in rim[a] & rim[b]:
+                self.assertGreater(A[p] @ B[p], 0.99, f"{a}, {b}")
+
     def test_last_branch_starts_right_after_its_sibling_leaves(self):
         # beyond the last sibling, a trunk supplies one segment only, so it belongs to that segment
-        for seg, sibling, trunk in (("LB1_2", "LB3", "trunk_left"), ("RB10", "RB9", "trunk_right"), ("RB1", "RB2", "trunk_right")):
+        for seg, sibling, trunk in (("LB1_2", "LB3", "trunk_left_upper_division"), ("RB10", "RB9", "trunk_right_basal"), ("RB1", "RB2", "trunk_right_upper")):
             wall = self.nodes[trunk].sample(15000)
             sib, own = (self.nodes[f"airway_{s}"].sample(8000) for s in (sibling, seg))
             takeoff = sib[np.abs(trimesh.proximity.closest_point(self.nodes[trunk], sib)[1]) < 0.8].mean(0)

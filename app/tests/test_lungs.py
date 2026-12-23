@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
+from tubes import whole
 from scipy import ndimage
 from scipy.spatial import ConvexHull, cKDTree
 
@@ -454,7 +455,7 @@ class LungsTest(unittest.TestCase):
     def test_bronchi_and_vessels_enter_through_an_open_hilum(self):
         central = load("vessels.glb")
         tubes = {n: central[n] for n in ("artery_trunk", "artery_right", "artery_left", "vein_right_superior")}
-        tubes |= {n: self.tree[n] for n in ("trunk_left", "trunk_right")}
+        tubes |= {n: whole(self.tree)[n] for n in ("trunk_left", "trunk_right")}
         for n, m in tubes.items():
             p = m.triangles_center
             p = p[np.abs(p[:, X]) < 30]

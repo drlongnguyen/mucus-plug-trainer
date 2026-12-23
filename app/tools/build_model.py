@@ -8,6 +8,7 @@ Data: BodyParts3D, (c) The Database Center for Life Science, CC Attribution 4.0 
 import sys
 from pathlib import Path
 
+import networkx as nx
 import numpy as np
 import trimesh
 from scipy.spatial import cKDTree
@@ -52,6 +53,22 @@ ENDS = {
 # segment: (trunk it starts from, direction in the app: x left, y up, z front)
 TURNED = {"RB7": ("trunk_right", (-0.09, -0.94, 0.34))}
 BEND = 16.0  # mm: the turn is spread over this length, so that the bronchus has no kink
+
+# The source draws each side from the main bronchus to the base as one tube with two side branches. The app shows main, lobar and basal
+# bronchi one by one, so these tubes are divided by flat cuts; nothing is added or moved. Where a bronchus ends is a convention: here a
+# main bronchus ends at the far edge of the upper lobe opening, a lower lobe bronchus just below B6. Compared with the two CT scans in the app.
+# (new piece, piece it is cut from, point on the cut, direction in which the new piece lies); mm in the app, x left, y up, z front
+PIECES = [
+    ("trunk_right_upper", "trunk_right_main", (-29.0, -6.5, 1.0), (-0.92, 0.38, 0)),
+    ("trunk_intermedius", "trunk_right_main", (-20.5, -14.0, -1.0), (-0.45, -0.88, -0.16)),
+    ("trunk_middle_lobe", "trunk_intermedius", (-33.0, -40.0, 4.0), (-0.2, -0.15, 0.97)),
+    ("trunk_right_lower", "trunk_intermedius", (-27.5, -31.0, -4.0), (-0.3, -0.82, -0.49)),
+    ("trunk_right_basal", "trunk_right_lower", (-32.2, -41.0, -5.5), (-0.41, -0.88, -0.25)),
+    ("trunk_left_lower", "trunk_left_main", (48.0, -36.0, -8.0), (0.15, -0.98, -0.1)),
+    ("trunk_left_upper", "trunk_left_main", (46.5, -28.0, -5.5), (0.97, 0.2, 0.1)),
+    ("trunk_left_upper_division", "trunk_left_upper", (60.5, -19.5, 0.3), (0.35, 0.86, 0.39)),
+    ("trunk_left_basal", "trunk_left_lower", (55.0, -45.0, -11.2), (0.6, -0.77, -0.2)),
+]
 
 
 def read_obj(path):
@@ -126,6 +143,65 @@ def cut_end(trunk, sibling, end):
     return trimesh.util.concatenate(piece), trimesh.util.concatenate(rest)
 
 
+def divide(mesh, whole, pieces):
+    """Divide one tube into named pieces by flat cuts, each only through the part of the tube around its point. Neighbours keep the same
+    points and the same normals along the cut, so that no line shows in the light. `whole`: name of what is left at the start of the tube."""
+    v, f, normal = [*mesh.vertices], [tuple(x) for x in mesh.faces], [*mesh.vertex_normals]
+    name = [whole] * len(f)
+
+    def groups(faces, apart=frozenset()):
+        """Faces that hang together over their edges, except over the edges in `apart`."""
+        at = {}
+        for i in faces:
+            for a, b in zip(f[i], (*f[i][1:], f[i][0])):
+                at.setdefault((min(a, b), max(a, b)), []).append(i)
+        pairs = [(q[0], x) for e, q in at.items() if e not in apart for x in q[1:]]
+        return [set(g) for g in nx.connected_components(nx.Graph([*pairs, *((i, i) for i in faces)]))]
+
+    for new, old, point, direction in pieces:
+        point, direction = np.array(point, float), np.array(direction) / np.linalg.norm(direction)
+        far = (np.array(v) - point) @ direction
+        assert np.abs(far).min() > 1e-7, f"{new}: a corner lies exactly on the cut, move it a little"
+        mine = [i for i, n in enumerate(name) if n == old]
+        across = groups([i for i in mine if min(far[list(f[i])]) < 0 < max(far[list(f[i])])])
+        ring = min(across, key=lambda g: np.linalg.norm(np.mean([v[c] for i in g for c in f[i]], axis=0) - point))
+        middle, cut = {}, set()
+
+        def between(a, b):
+            """The point where the cut meets this edge."""
+            e = (min(a, b), max(a, b))
+            if e not in middle:
+                s = far[e[0]] / (far[e[0]] - far[e[1]])
+                middle[e] = len(v)
+                v.append(v[e[0]] + s * (v[e[1]] - v[e[0]]))
+                n = normal[e[0]] + s * (normal[e[1]] - normal[e[0]])
+                normal.append(n / np.linalg.norm(n))
+            return middle[e]
+
+        for i in ring:
+            a, b, c = f[i]
+            while (far[a] > 0) == (far[b] > 0) or (far[a] > 0) == (far[c] > 0):  # a: alone on its side
+                a, b, c = b, c, a
+            p, q = between(a, b), between(a, c)
+            cut.add((min(p, q), max(p, q)))
+            f[i] = (a, p, q)
+            for extra in ((p, b, c), (p, c, q)):
+                f.append(extra)
+                name.append(old)
+        beyond = {i for i in [*ring, *range(len(f) - 2 * len(ring), len(f))] if max((np.array(v[c]) - point) @ direction for c in f[i]) > 1e-6}
+        for g in groups([i for i, n in enumerate(name) if n == old], cut):
+            if g & beyond:
+                assert not (g & ring) - beyond, f"{new}: the cut does not go all the way round"
+                for i in g:
+                    name[i] = new
+    v, f, name, normal = np.array(v), np.array(f), np.array(name), np.array(normal)
+    out = {}
+    for n in dict.fromkeys(name):
+        used, faces = np.unique(f[name == n], return_inverse=True)
+        out[n] = trimesh.Trimesh(v[used], faces.reshape(-1, 3), vertex_normals=normal[used], process=False)
+    return out
+
+
 def main(folder, out):
     folder = Path(folder)
     files = {p.stem: p for p in folder.rglob("*.obj")}
@@ -148,9 +224,10 @@ def main(folder, out):
 
     scene = trimesh.Scene()
 
-    def add(name, mesh):
-        mesh = trimesh.Trimesh(mesh.vertices, mesh.faces, process=True)
-        mesh.vertex_normals  # make sure smooth normals are exported
+    def add(name, mesh, ready=False):
+        if not ready:
+            mesh = trimesh.Trimesh(mesh.vertices, mesh.faces, process=True)
+            mesh.vertex_normals  # make sure smooth normals are exported
         scene.add_geometry(mesh, node_name=name, geom_name=name)
 
     trunks = {name: load([element]) for name, element in TRUNKS.items()}
@@ -158,13 +235,22 @@ def main(folder, out):
     for seg, (trunk, sibling, end) in ENDS.items():
         branch = load([e for c in SEGMENTS[sibling] for e in concept[c]])
         ends[seg], trunks[trunk] = cut_end(trunks[trunk], branch, end)
-    for name, mesh in trunks.items():
-        add(name, mesh)
+    add("trunk_trachea", trunks["trunk_trachea"])
+    large = {}
+    for side in ("right", "left"):
+        tube = trimesh.Trimesh(trunks[f"trunk_{side}"].vertices, trunks[f"trunk_{side}"].faces, process=True)
+        own = [p for p in PIECES if ("left" in p[0]) == (side == "left")]
+        large |= divide(tube, f"trunk_{side}_main", own)
     cut = {}
     for name, (element, seg, sibling, trunk) in STEMS.items():
         branch = load([e for c in SEGMENTS[sibling] for e in concept[c]])
         stem, cut[seg] = cut_stem(load([element]), load([TRUNKS[trunk]]), branch)
-        add(name, stem)
+        if name in large:  # the source draws the first part of this stem on the large tube as well
+            large[name] = trimesh.util.concatenate([large[name], trimesh.Trimesh(stem.vertices, stem.faces, process=True)])
+        else:
+            add(name, stem)
+    for name, mesh in large.items():
+        add(name, mesh, ready=True)
 
     for seg, bronchi in SEGMENTS.items():
         elements = [e for c in bronchi for e in concept[c]]

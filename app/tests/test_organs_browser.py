@@ -2,7 +2,7 @@
 import io
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from browser_base import Browser
 
@@ -256,6 +256,24 @@ class OrgansTest(Browser):
         self.assertEqual(self.page.locator("#cut").get_attribute("data-level"), there)
         self.level(40)  # the slider stays free
         self.assertNotIn("LS9", self.page.locator("#cutparts").inner_text())
+
+    def test_choosing_a_large_bronchus_marks_it_in_the_cut(self):
+        self.cut(-45)
+        for id, low, high in (("right_upper", -14, 0), ("middle_lobe", -58, -32), ("left_upper", -36, -18), ("trachea", 10, 70)):
+            self.page.locator(f"#list [data-id='{id}']").click()
+            level = int(self.page.locator("#cut").get_attribute("data-level"))
+            self.assertTrue(low <= level <= high, f"{id}: {level}")
+            self.assertGreater(self.white(), 60, id)
+            self.shot(f"30-cut-{id}")
+        self.page.locator("#list [data-id='trachea']").click()  # again: nothing is marked
+        self.assertLess(self.white(), 20)
+        self.assertEqual(self.errors, [])
+
+    def white(self):
+        """How many pixels of the cut are pure white and lie in a white area? Names are written in white too, but thinner."""
+        self.page.mouse.move(5, 5)
+        im = Image.open(io.BytesIO(self.page.locator("#cut canvas").screenshot())).convert("L").point(lambda v: 255 if v > 250 else 0).filter(ImageFilter.MinFilter(5))
+        return im.histogram()[255]
 
     def test_the_cut_is_hidden_in_other_tabs_and_comes_back(self):
         self.cut(-50)

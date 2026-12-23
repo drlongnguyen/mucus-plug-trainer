@@ -1,20 +1,21 @@
 // The horizontal cut: the 3D model at one height, drawn as CT shows it: seen from below, the patient's right on the left, front on top.
-import { SEGMENTS, ORGAN_NAMES, STEM_NAMES, SYSTEMS, label, segmentId, segmentLabel, vesselLabel } from './segments.js';
+import { SEGMENTS, ORGAN_NAMES, STEM_NAMES, SYSTEMS, beyond, bronchus, label, segmentId, segmentLabel, vesselLabel } from './segments.js';
 import { ORGAN_COLOURS, SEGMENT_COLOURS, STRUCTURE } from './colours.js';
 import { join, cut, area, divide, middle } from './section.js';
 import { $ } from './dom.js';
 
-const ORDER = ['lung', 'heart', 'great', 'artery', 'vein', 'share', 'bronchus']; // later ones are drawn on top
-const BACK = '#14181b', DIM = '#2c343a', AIR = '#0b0d0f';
+const ORDER = ['lung', 'heart', 'great', 'artery', 'vein', 'share', 'bronchus', 'lumen']; // later ones are drawn on top
+const BACK = '#14181b', DIM = '#2c343a', AIR = '#0b0d0f', CHOSEN = '#ffffff';
 const ROOM = 14; // mm around the lungs
 const NAMED = 260; // mm2: smaller pieces of a segment get no name in the picture
 
-/** parts: from scene.parts(). onPick(segment id or null), onLevel(mm above the carina). */
+/** parts: from scene.parts(). onPick(id of a segment or a large bronchus, or null), onLevel(mm above the carina). */
 export function createCut(box, { parts, onPick, onLevel }) {
   const canvas = $('#cut canvas'), slider = $('#cut input'), tip = $('#cuttip'), pen = canvas.getContext('2d');
-  // Heart and vessels are cut by whole circulations, because their parts alone are open; lungs and bronchi piece by piece.
-  const alone = parts.filter(p => p.kind === 'lung' || p.kind === 'bronchus').map(p => ({ parts: [p], solid: join([p]) }));
-  const all = [...alone, ...Object.values(SYSTEMS).map(s => parts.filter(p => s.test(p.node))).map(q => ({ parts: q, solid: join(q) }))];
+  // Heart and vessels are cut by whole circulations, and the large bronchi as one, because their parts alone are open; lungs and segmental bronchi piece by piece.
+  const isLarge = p => p.node.startsWith('trunk_');
+  const alone = parts.filter(p => (p.kind === 'lung' || p.kind === 'bronchus') && !isLarge(p)).map(p => ({ parts: [p], solid: join([p]) }));
+  const all = [...alone, ...[/^trunk_/, ...Object.values(SYSTEMS)].map(s => parts.filter(p => s.test(p.node))).map(q => ({ parts: q, solid: join(q) }))];
   const lungs = alone.filter(b => b.parts[0].kind === 'lung'), top = Math.floor(Math.max(...lungs.map(p => p.solid.high))) - 1, base = Math.ceil(Math.min(...lungs.map(p => p.solid.low))) + 1;
   const reach = [Infinity, -Infinity, Infinity, -Infinity]; // left, right, back, front of the lungs
   for (const { solid: { points } } of lungs) for (let i = 0; i < points.length; i += 3) {
@@ -22,7 +23,7 @@ export function createCut(box, { parts, onPick, onLevel }) {
     reach[2] = Math.min(reach[2], points[i + 2]); reach[3] = Math.max(reach[3], points[i + 2]);
   }
   slider.min = 0; slider.max = top - base; slider.dataset.base = base;
-  let y = -45, chosen = null, now = [], scale = 1, left = 0, up = 0; // 45 mm below the carina: hilum, heart and most segments
+  let y = -45, chosen = null, lit = new Set(), now = [], scale = 1, left = 0, up = 0; // 45 mm below the carina: hilum, heart and most segments
 
   const colour = p => (p.kind === 'lung' ? SEGMENT_COLOURS[p.ids[0]] : ORGAN_COLOURS[p.node] ?? STRUCTURE[p.kind]);
   const name = p => (p.kind === 'lung' ? segmentLabel(p.ids[0]) : p.ids.length ? (p.kind === 'bronchus' ? label(p.ids[0]) : vesselLabel(p.ids, p.kind)) : ORGAN_NAMES[p.node] ?? STEM_NAMES[p.node]);
@@ -38,19 +39,19 @@ export function createCut(box, { parts, onPick, onLevel }) {
     pen.fillStyle = BACK;
     pen.fillRect(0, 0, w, h);
     for (const p of now) {
-      const strong = !chosen || p.ids.includes(chosen);
-      if (p.kind === 'bronchus') { // as on CT: air is black, the wall bright
-        pen.fillStyle = AIR; pen.strokeStyle = strong ? STRUCTURE.bronchus : '#5a6167'; pen.lineWidth = strong && chosen ? 2.6 : 1.6;
+      const own = isLarge(p) && p.node === `trunk_${chosen}`, strong = !chosen || own || p.ids.some(id => lit.has(id));
+      if (p.kind === 'bronchus') { // as on CT: air is black, the wall bright; a chosen large bronchus is filled, as in the 3D view
+        pen.fillStyle = own ? CHOSEN : AIR; pen.strokeStyle = strong ? STRUCTURE.bronchus : '#5a6167'; pen.lineWidth = strong && chosen ? 2.6 : 1.6;
       } else {
         pen.globalAlpha = strong ? 1 : p.kind === 'lung' ? 1 : 0.35;
         pen.fillStyle = strong || p.kind !== 'lung' ? colour(p) : DIM; pen.strokeStyle = BACK; pen.lineWidth = p.kind === 'lung' ? 1.4 : 0.8;
       }
       pen.fill(p.path, 'nonzero');
-      pen.stroke(p.path);
+      if (ORDER[p.layer] !== 'lumen') pen.stroke(p.path); // no line where one large bronchus goes over into the next
       pen.globalAlpha = 1;
     }
     pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.lineJoin = 'round';
-    for (const p of now) if (p.spot && (!chosen || p.ids[0] === chosen)) write(segmentId(p.ids[0]), p.spot[0] * scale + left, up - p.spot[1] * scale, 'bold 13px');
+    for (const p of now) if (p.spot && (!chosen || lit.has(p.ids[0]))) write(segmentId(p.ids[0]), p.spot[0] * scale + left, up - p.spot[1] * scale, 'bold 13px');
     for (const [t, x, z] of [['R', 12, h / 2], ['L', w - 12, h / 2], ['Front', w / 2, 11], ['Back', w / 2, h - 11]]) write(t, x, z, '650 14px', '#a5afb6');
   }
   function write(text, x, z, font, ink = '#ffffff') {
@@ -66,7 +67,7 @@ export function createCut(box, { parts, onPick, onLevel }) {
       const found = new Map();
       for (const loop of cut(b.solid, y)) divide(loop).forEach(({ part, line }, i) => { // i > 0: a share of an outline that another part has already filled
         const key = `${part} ${i > 0}`;
-        if (!found.has(key)) found.set(key, { ...b.parts[part], layer: ORDER.indexOf(i ? 'share' : b.parts[part].kind), loops: [] });
+        if (!found.has(key)) found.set(key, { ...b.parts[part], layer: ORDER.indexOf(!i ? b.parts[part].kind : b.parts[part].kind === 'bronchus' ? 'lumen' : 'share'), loops: [] });
         found.get(key).loops.push(line);
       });
       now.push(...found.values());
@@ -120,7 +121,7 @@ export function createCut(box, { parts, onPick, onLevel }) {
     tip.style.top = `${Math.max(z - 34, 6)}px`;
   };
   canvas.onpointerleave = () => { tip.hidden = true; };
-  canvas.onclick = e => { const p = at(e); if (!p || p.ids.length) onPick(p ? p.ids.find(id => id !== chosen) ?? p.ids[0] : null); };
+  canvas.onclick = e => { const p = at(e); if (!p || p.ids.length) onPick(p ? p.ids.find(id => id !== chosen) ?? p.ids[0] : null); else if (isLarge(p)) onPick(p.node.slice(6)); };
   let rolled = 0;
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
@@ -133,8 +134,12 @@ export function createCut(box, { parts, onPick, onLevel }) {
   slice();
   draw();
 
-  /** The level at which this segment is largest. */
+  /** The level at which this segment is largest; for a large bronchus the middle of it. */
   function best(id) {
+    if (bronchus(id)) {
+      const { positions } = parts.find(p => p.node === `trunk_${id}`), high = positions.filter((_, i) => i % 3 === 1);
+      return (high.reduce((a, b) => Math.min(a, b)) + high.reduce((a, b) => Math.max(a, b))) / 2;
+    }
     const { solid } = lungs.find(b => b.parts[0].ids[0] === id);
     let most = 0, found = y;
     for (let k = Math.max(base, Math.ceil(solid.low)); k <= Math.min(top, solid.high); k += 3) {
@@ -145,11 +150,12 @@ export function createCut(box, { parts, onPick, onLevel }) {
   }
 
   return {
-    /** Mark a segment, or none. If it is not in this cut, move to it. */
+    /** Mark a segment, or a large bronchus with all it supplies, or nothing. If it is not in this cut, move to it. */
     show(id) {
       const other = id !== chosen;
       chosen = id;
-      if (other && id && !now.some(p => p.kind === 'lung' && p.ids[0] === id)) go(best(id)); else draw();
+      lit = new Set(id ? [id, ...(bronchus(id) ? beyond(id) : [])] : []);
+      if (other && id && !now.some(p => (bronchus(id) ? p.node === `trunk_${id}` : p.kind === 'lung' && p.ids[0] === id))) go(best(id)); else draw();
     },
     level: () => y };
 }

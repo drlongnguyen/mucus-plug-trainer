@@ -120,7 +120,7 @@ class VesselsTest(unittest.TestCase):
 
     def test_only_neighbouring_segments_share_a_vein(self):
         text = (Path(__file__).resolve().parents[1] / "public/js/segments.js").read_text(encoding="utf8")
-        cards = {i.replace("+", "_"): n.replace("+", "_") for i, n in re.findall(r"seg\('(\S+?)',.*?\[(.*?)\]", text)}
+        cards = {i.replace("+", "_"): n.replace("+", "_") for i, n in re.findall(r"seg\('(\S+?)',.*?\[.*?\], \[(.*?)\]", text)}
         self.assertEqual(len(cards), 18)
         for n in self.vessels:
             if "__" in n:

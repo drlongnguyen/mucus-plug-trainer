@@ -32,7 +32,7 @@ from skimage.graph import MCP_Geometric
 
 from blend import Joined, closed, named, share_out, upright
 from build_lungs import Body
-from build_model import CENTRAL, SEGMENTS, TRUNKS, read_obj
+from build_model import CENTRAL, PIECES, SEGMENTS, TRUNKS, read_obj
 
 LEFT_WALL, RIGHT_WALL = 9.0, 3.8  # mm
 CAVITY = {"left_ventricle": "FJ2422", "right_ventricle": "FJ2423", "left_atrium": "FJ2425", "right_atrium": "FJ2424"}
@@ -132,6 +132,10 @@ def central(body, name):
     """The pieces of a vessel between heart and lung (the mesh that carries the code itself, not its branches)."""
     return [e for c in CENTRAL[name].split() for e in body.by_id[f"FMA{c}"]
             if f"Concept ID : FMA{c}\n" in body.files[e].read_text(encoding="utf8")[:900]]
+
+
+# the pieces of the right and of the left stem in model.glb
+LARGE = [{name for piece in PIECES for name in piece[:2] if ("left" in piece[0]) == left} for left in (False, True)]
 
 
 def airways(body):
@@ -363,7 +367,9 @@ def main(folder, out):
     body = Body(folder)
     b, depth, (line, width) = chambers(body)
     room = {c: Chamber(b, d) for c, d in depth.items()}
-    air = [upright(m) for n, m in named(Path(out).parent / "model.glb").items() if n != "trunk_trachea"]
+    tree = {n: m for n, m in named(Path(out).parent / "model.glb").items() if n != "trunk_trachea"}
+    tubes = [upright(trimesh.util.concatenate([m for n, m in tree.items() if n in names])) for names in LARGE]  # one piece is open where the next begins
+    air = [part for t in tubes for part in t.split(only_watertight=False) if len(part.faces) > 20] + [upright(m) for n, m in tree.items() if n not in LARGE[0] | LARGE[1]]
     others = {c: [r for k, r in room.items() if k != c] for c in room}
     made = left_side(body, room["left_ventricle"], others["left_ventricle"], line, width, air)
     left = [upright(m) for m in made.values()]

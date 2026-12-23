@@ -377,10 +377,97 @@ class BrowserTest(Browser):
         self.assertIn("Click a branch", self.page.locator("#card").inner_text())
         self.assertEqual(self.page.locator("#list [aria-pressed=true]").count(), 0)
 
-    def test_bronchus_intermedius_is_named(self):
-        self.find_spots()
-        self.page.mouse.move(*self.spots["Right"])
-        self.assertIn("bronchus intermedius", self.page.locator("#tip").inner_text())
+    # ---- the large bronchi, from the trachea to the segments
+    LOBAR = {"right_upper": ("Right upper lobe bronchus", "RB1 RB2 RB3"), "middle_lobe": ("Middle lobe bronchus", "RB4 RB5"), "right_lower": ("Right lower lobe bronchus", "RB6 RB7 RB8 RB9 RB10"),
+             "left_upper": ("Left upper lobe bronchus", "LB1+2 LB3 LB4 LB5"), "left_lower": ("Left lower lobe bronchus", "LB6 LB7+8 LB9 LB10")}
+
+    def test_each_lobar_bronchus_has_a_button_a_card_and_its_segments(self):
+        for id, (name, segments) in self.LOBAR.items():
+            self.page.locator(f"#list [data-id='{id}']").click()
+            card = self.page.locator("#card").inner_text()
+            for text in (name, *(s.replace("B", "S", 1) for s in segments.split()), "Arises from", "Divides into", "On horizontal CT slices", "Usual size", "If it is blocked", "Common variants", "Sources", "not yet checked by a radiologist"):
+                self.assertIn(text, card, id)
+            self.assertEqual(self.page.locator("#view .tag.mark").all_inner_texts(), [name])
+            self.assertEqual(self.page.locator("#list [aria-pressed=true]").count(), 1)
+            self.shot(f"28-{id}")
+        self.assertEqual(self.errors, [])
+
+    def test_large_bronchi_have_names_and_can_be_clicked(self):
+        names = {"Trachea", "Right main bronchus", "Left main bronchus", "Right upper lobe bronchus", "Left upper lobe bronchus", "Left lower lobe bronchus"}
+        seen = self.sweep(names)
+        self.assertEqual(names - set(seen), set())
+        self.page.mouse.click(*seen["Right upper lobe bronchus"])
+        self.assertIn("Right upper lobe bronchus", self.page.locator("#card h2").inner_text())
+        self.page.mouse.click(*seen["Right upper lobe bronchus"])  # again: everything back in colour
+        self.assertIn("Click a branch", self.page.locator("#card").inner_text())
+
+    def sweep(self, names, view="Front"):
+        """Names shown while the pointer moves over the middle of the tree, each with one point well inside it."""
+        self.page.get_by_role("button", name=view, exact=True).click()
+        box, tip, seen = self.page.locator("#view canvas").bounding_box(), self.page.locator("#tip"), {}
+        for iy in range(20, 72, 1):
+            for ix in range(34, 67, 1):
+                x, y = box["x"] + box["width"] * ix / 100, box["y"] + box["height"] * iy / 100
+                self.page.mouse.move(x, y)
+                if tip.is_visible() and tip.inner_text() in names:
+                    seen.setdefault(tip.inner_text(), []).append((x, y))
+        return {k: v[len(v) // 2] for k, v in seen.items()}
+
+    def colour_at(self, spot):
+        """Mean colour of a few pixels, the pointer elsewhere."""
+        self.page.mouse.move(5, 5)
+        self.page.wait_for_timeout(150)
+        im = Image.open(io.BytesIO(self.page.screenshot(clip={"x": spot[0] - 1, "y": spot[1] - 1, "width": 3, "height": 3}))).convert("RGB")
+        px = list(im.getdata())
+        return [sum(p[i] for p in px) / len(px) for i in range(3)]
+
+    def on_branch(self, spot, reach=10):
+        """A name also shows a few pixels beside a thin branch: go to the most colourful place nearby."""
+        self.page.mouse.move(5, 5)
+        self.page.wait_for_timeout(150)
+        im = Image.open(io.BytesIO(self.page.screenshot(clip={"x": spot[0] - reach, "y": spot[1] - reach, "width": 2 * reach + 1, "height": 2 * reach + 1}))).convert("RGB")
+        w, h = im.size
+        x, y = max(((x, y) for x in range(2, w - 2) for y in range(2, h - 2)), key=lambda q: min(max(p) - min(p) for p in (im.getpixel((q[0] + i, q[1] + j)) for i in (-1, 0, 1) for j in (-1, 0, 1))))
+        return spot[0] - reach + x * (2 * reach + 1) / w, spot[1] - reach + y * (2 * reach + 1) / h
+
+    def test_all_lobar_bronchi_share_one_colour_and_the_central_ones_are_grey(self):
+        spots = self.sweep({"Right main bronchus", "Left main bronchus", "Bronchus intermedius", "Right upper lobe bronchus", "Left upper lobe bronchus", "Left lower lobe bronchus"})
+        hue = lambda n: colorsys.rgb_to_hsv(*(x / 255 for x in self.colour_at(spots[n])))
+        for n in ("Right upper", "Left upper", "Left lower"):
+            h, s, _ = hue(f"{n} lobe bronchus")
+            self.assertTrue(0.09 < h < 0.15 and 0.27 < s < 0.45, f"{n}: sand {h:.2f} {s:.2f}")
+        for n in ("Right main bronchus", "Left main bronchus", "Bronchus intermedius"):
+            self.assertLess(hue(n)[1], 0.2, f"{n}: grey")
+        strips = {id: self.page.locator(f"#list [data-id='{id}']").evaluate("b => getComputedStyle(b).borderLeftColor") for id in (*self.LOBAR, "right_basal", "lingula")}
+        self.assertEqual(len(set(strips.values())), 1, strips)
+
+    def test_choosing_a_lobar_bronchus_lights_the_whole_lobe(self):
+        found = self.find_spots()
+        spots = {s: self.on_branch(found[s]) for s in ("RB3", "LB3")}
+        before = {s: self.colour_at(spots[s]) for s in spots}
+        self.page.locator("#list [data-id='right_upper']").click()
+        after = {s: self.colour_at(spots[s]) for s in before}
+        self.assertLess(sum(abs(a - b) for a, b in zip(before["RB3"], after["RB3"])), 25, "its own segment keeps its colour")
+        spread = lambda c: (max(c) - min(c)) / max(c)
+        self.assertGreater(spread(before["LB3"]), 0.25)
+        self.assertLess(spread(after["LB3"]), 0.2, "the others lose their colour")
+        self.page.get_by_role("radio", name="Lungs", exact=True).check()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=20000)
+        self.assertEqual(self.page.locator("#view .tag.mark").all_inner_texts(), ["Right upper lobe bronchus"])
+        self.shot("29-right-upper-lobe-in-the-lungs")
+
+    def test_cards_lead_up_and_down_the_tree(self):
+        self.page.locator("#list [data-id='RB8']").click()
+        self.page.locator("#from button").click()
+        self.assertIn("Right basal trunk", self.page.locator("#card h2").inner_text())
+        self.page.locator("#from button").click()
+        self.page.locator("#from button").click()
+        self.assertIn("Bronchus intermedius", self.page.locator("#card h2").inner_text())
+        self.page.locator("#into").get_by_role("button", name="Middle lobe bronchus").click()
+        self.page.locator("#into").get_by_role("button", name="RB4 lateral").click()
+        self.assertIn("RB4", self.page.locator("#card h2").inner_text())
+        self.page.locator("#list [data-id='trachea']").click()
+        self.assertEqual(self.page.locator("#from").count(), 0, "nothing comes before the trachea")
 
     def test_patient_right_is_on_the_left_of_the_screen_from_the_front(self):
         spots = self.find_spots()

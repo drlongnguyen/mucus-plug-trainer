@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/controls/OrbitControls.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
-import { SEGMENTS, ORGAN_NAMES, STEM_NAMES, nodeId } from './segments.js';
-import { LOBE_COLOURS, ORGAN_COLOURS, SEGMENT_COLOURS, STRUCTURE } from './colours.js';
+import { SEGMENTS, ORGAN_NAMES, STEM_NAMES, bronchus, nodeId } from './segments.js';
+import { LOBE_COLOURS, ORGAN_COLOURS, SEGMENT_COLOURS, STRUCTURE, bronchusColour } from './colours.js';
 
-const TRUNK = '#8b949c', PLAIN = '#aab2b8', FADED = '#4a5259';
+const TRUNK = '#8b949c', PLAIN = '#aab2b8', FADED = '#4a5259', DIM_TRUNK = '#6d767d';
 const VIEWS = { front: [0, 0, 1], back: [0, 0, -1], right: [-1, 0, 0], left: [1, 0, 0], above: [0, 1, 0], below: [0, -1, 0] };
 const NAMES = { ...STEM_NAMES, ...ORGAN_NAMES };
 /** Which lung does a part belong to? 'right', 'left', or '' for the middle of the chest. */
-const sideOf = ({ id, node }) => (id ? { R: 'right', L: 'left' }[id[0]] : /_right|_middle_lobe/.test(node) ? 'right' : /_left|_lingula|_LB/.test(node) ? 'left' : '');
+const sideOf = ({ id, node, large }) => (large ? bronchus(large).side : id ? { R: 'right', L: 'left' }[id[0]] : /_right/.test(node) ? 'right' : /_left/.test(node) ? 'left' : '');
 const CLICK_MOVE = 5;          // pixels; more than this is a rotation, not a click
 const NEAR = [0, 3, 6, 9];     // pixels; thin branches may be missed by this much
 
@@ -40,7 +40,7 @@ export async function createScene(box, { onPick, onHover }) {
       const node = m.name || m.parent.name;
       // a vein between two segments carries both: vein_RB4__RB5
       const ids = node.replace(/^(airway|region|artery|vein)_/, '').split('__').map(n => byNode.get(n)?.id).filter(Boolean);
-      m.userData = { node, id: ids[0], ids };
+      m.userData = { node, id: ids[0], ids, large: node.startsWith('trunk_') ? node.slice(6) : null };
       m.material = material();
       meshes.push(m);
     });
@@ -60,6 +60,7 @@ export async function createScene(box, { onPick, onHover }) {
   scene.add(tree.model);
   const shapes = { bronchi: { name: 'bronchi', targets: tree.meshes, regions: [], centre: {}, ...frame(tree.meshes) } };
   for (const m of tree.meshes) if (m.userData.id) shapes.bronchi.centre[m.userData.id] = farthestPoint(m, new THREE.Vector3()).lerp(middleOf(m), 0.35);
+  const large = Object.fromEntries(tree.meshes.filter(m => m.userData.large).map(m => [m.userData.large, middleOf(m)])); // the same place in both views
   const loadLungs = () => once('lungs', async () => {
     const { model, meshes } = await load('data/lungs.glb', glass);
     scene.add(model);
@@ -156,8 +157,8 @@ export async function createScene(box, { onPick, onHover }) {
       if (el.classList.contains('side')) el.hidden = el.classList.contains('depth') ? upright : fromSide; // else both would land in the middle
       const p = at.clone().project(camera);
       const x = (p.x + 1) / 2 * w, y = (1 - p.y) / 2 * h;
-      const half = el.offsetWidth / 2 + 4;
-      el.style.transform = `translate(${Math.min(Math.max(x, half), w - half)}px, ${Math.min(Math.max(y, 14), h - 14)}px) translate(-50%, -50%)`;
+      const half = el.offsetWidth / 2 + 4, lift = el.classList.contains('lifted') ? 46 : 0; // above a short bronchus, with a line down to it
+      el.style.transform = `translate(${Math.min(Math.max(x, half), w - half)}px, ${Math.min(Math.max(y - lift, 14), h - 14)}px) translate(-50%, -50%)`;
     }
   }
   function addLabel(text, at, cls, id) {
@@ -228,7 +229,7 @@ export async function createScene(box, { onPick, onHover }) {
         const hits = ray.intersectObjects(targets, false).map(h => h.object.userData);
         const hit = (last?.fade && hits.find(h => !h.organ)) || hits[0]; // a dimmed heart does not catch what lies behind it
         if (hit?.id) return { kind: 'segment', id: hit.id, ids: hit.ids, vessel: hit.vessel };
-        if (hit) trunk ??= { kind: 'trunk', name: NAMES[hit.node] };
+        if (hit) trunk ??= { kind: 'trunk', name: NAMES[hit.node], large: hit.large };
       }
       if (trunk) return trunk;
     }
@@ -249,24 +250,26 @@ export async function createScene(box, { onPick, onHover }) {
   canvas.addEventListener('pointercancel', () => { down = null; });
   canvas.addEventListener('pointerleave', () => onHover(null));
 
-  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out; fade dims the rest.
+  /** colours: 'lobe' or 'plain'. marks: [{id, colour, text}] stand out, a segment or a large bronchus; fade dims the rest, except the ids in `keep`.
    * While vessels are shown, everything is coloured by structure instead: red and blue would clash with S1 and S3. */
   let last = null;
   function show(next = last) {
     last = next;
-    const { colours, marks = [], fade = false } = next;
+    const { colours, marks = [], fade = false, keep = new Set() } = next;
     const marked = new Map(marks.map(m => [m.id, m])), lungs = now.name === 'lungs', structure = shown.length > 0;
     for (const t of tree.meshes) {
       t.visible = allowed(t);
-      const id = t.userData.id, s = id && byNode.get(nodeId(id)), strong = marked.get(id);
-      const normal = structure ? (fade ? TRUNK : STRUCTURE.bronchus) : !s ? TRUNK : lungs ? SEGMENT_COLOURS[id] : colours === 'lobe' ? LOBE_COLOURS[s.lobe] : PLAIN;
-      t.material.color.set(strong?.colour ?? (fade && s ? FADED : normal));
+      const { id, large } = t.userData, s = id && byNode.get(nodeId(id)), strong = marked.get(id ?? large), kept = keep.has(id ?? large);
+      // among the coloured lungs the large bronchi stay grey, because there a colour stands for a segment number
+      const normal = structure ? (fade && !kept ? TRUNK : STRUCTURE.bronchus) : large ? (lungs || colours !== 'lobe' ? TRUNK : bronchusColour(bronchus(large)))
+        : lungs ? SEGMENT_COLOURS[id] : colours === 'lobe' ? LOBE_COLOURS[s.lobe] : PLAIN;
+      t.material.color.set(strong?.colour ?? (fade && !kept ? (large ? DIM_TRUNK : FADED) : normal));
       t.material.emissive.set(strong?.colour ?? '#000000');
       t.material.emissiveIntensity = 0.25;
     }
     for (const m of vessels) {
       m.visible = shown.includes(m.userData.vessel) && allowed(m);
-      const { id, ids, vessel } = m.userData, strong = ids.some(i => marked.has(i)), dim = fade && !strong;
+      const { id, ids, vessel } = m.userData, strong = ids.some(i => marked.has(i) || keep.has(i)), dim = fade && !strong;
       m.material.color.set(STRUCTURE[vessel]).multiplyScalar(dim ? (id ? 0.12 : 0.16) : 1);
       m.material.emissive.set(strong ? STRUCTURE[vessel] : '#000000');
       m.material.emissiveIntensity = 0.35;
@@ -279,14 +282,14 @@ export async function createScene(box, { onPick, onHover }) {
     }
     for (const m of shapes.lungs?.regions ?? []) { // all see-through; the chosen one stands out, the others go dark
       m.visible = lungs && allowed(m);
-      const strong = marked.has(m.userData.id);
+      const strong = marked.has(m.userData.id) || keep.has(m.userData.id);
       m.material.color.set(fade && !strong ? '#39424a' : structure ? STRUCTURE.lung : SEGMENT_COLOURS[m.userData.id]);
       m.material.opacity = fade && !strong ? 0.05 : solid * (structure ? 0.3 : 1); // pale lungs, so the vessels stay clear
       m.renderOrder = strong ? 2 : 1;
     }
     for (const c of shapes.lungs?.covers ?? []) c.visible = lungs && !fade && allowed(c);
     labels = labels.filter(l => l.el.classList.contains('side') || (l.el.remove(), false));
-    for (const m of marks) if (m.text && (side === 'both' || sideOf(m) === side)) addLabel(m.text, now.centre[m.id], 'mark').el.style.borderColor = m.colour;
+    for (const m of marks) if (m.text && (side === 'both' || sideOf(large[m.id] ? { large: m.id } : m) === side)) addLabel(m.text, large[m.id] ?? now.centre[m.id], large[m.id] ? 'mark lifted' : 'mark').el.style.borderColor = m.colour;
     draw();
   }
 

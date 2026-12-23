@@ -1,13 +1,20 @@
-import { SEGMENTS, LOBES } from './segments.js';
-import { LOBE_COLOURS, SEGMENT_COLOURS } from './colours.js';
+import { BRONCHI, SEGMENTS, LOBES } from './segments.js';
+import { LOBE_COLOURS, SEGMENT_COLOURS, bronchusColour } from './colours.js';
 
 export const $ = s => document.querySelector(s);
 export const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
-/** Buttons for the 18 segments, grouped by lobe. */
-export function segmentButtons(box, side, onClick) {
-  box.replaceChildren(...LOBES.filter(l => side === 'all' || l.side === side).map(lobe => {
-    const group = el('section', {}, el('h3', { textContent: lobe.name }),
+/** Buttons for the 18 segments, grouped by lobe; with `large` also for the large bronchi: those of a lobe before its segments, the central ones first. */
+export function segmentButtons(box, side, onClick, { large = false } = {}) {
+  const bronchi = list => (large ? list : []).map(b => {
+    const n = el('button', { className: 'large', onclick: () => onClick(b.id), textContent: b.name });
+    n.dataset.id = b.id;
+    n.style.setProperty('--tube', bronchusColour(b));
+    return n;
+  });
+  const central = large ? [el('section', { className: 'central' }, el('h3', { textContent: 'Trachea and central bronchi' }), ...bronchi(BRONCHI.filter(b => b.kind === 'central')))] : [];
+  box.replaceChildren(...central, ...LOBES.filter(l => side === 'all' || l.side === side).map(lobe => {
+    const group = el('section', {}, el('h3', { textContent: lobe.name }), ...bronchi(BRONCHI.filter(b => b.lobe === lobe.id)),
       ...SEGMENTS.filter(s => s.lobe === lobe.id).map(s => {
         const b = el('button', { onclick: () => onClick(s.id) }, el('b', { textContent: s.id }), ` ${s.name}`);
         b.dataset.id = s.id;

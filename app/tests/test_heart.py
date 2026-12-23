@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 from scipy.spatial import cKDTree
+from tubes import whole
 
 DATA = Path(__file__).resolve().parents[1] / "public/data"
 X, Y, Z = 0, 1, 2  # +X patient's left, +Y up, +Z front; mm from the carina
@@ -35,7 +36,7 @@ class HeartTest(unittest.TestCase):
         cls.all = load("heart.glb")
         cls.heart = {c: cls.all[f"heart_{c}"] for c in CHAMBERS}
         cls.great = {g: cls.all[f"great_{g}"] for g in GREAT}
-        cls.tree, cls.vessels = load("model.glb"), load("vessels.glb")
+        cls.tree, cls.vessels = whole(load("model.glb")), load("vessels.glb")
 
     def test_parts_and_size(self):
         self.assertEqual(set(self.all), {f"heart_{c}" for c in CHAMBERS} | {f"great_{g}" for g in GREAT})
@@ -256,7 +257,7 @@ class LungsAroundTheHeartTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.organs, cls.lungs, cls.vessels, cls.tree = load("heart.glb"), load("lungs.glb"), load("vessels.glb"), load("model.glb")
+        cls.organs, cls.lungs, cls.vessels, cls.tree = load("heart.glb"), load("lungs.glb"), load("vessels.glb"), whole(load("model.glb"))
         cls.skin = {s[7:]: cKDTree(points(m, 12000)) for s, m in cls.lungs.items()}
 
     def side(self, letter):
