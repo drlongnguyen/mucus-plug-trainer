@@ -1,10 +1,11 @@
-"""Stage 3 in the real app: heart and great vessels, one lung at a time, horizontal cuts."""
+"""Stage 3 in the real app: heart and great vessels, one lung at a time, real CT slices as horizontal cut."""
 import io
+import json
 import unittest
 
-from PIL import Image, ImageFilter
+from PIL import Image
 
-from browser_base import Browser
+from browser_base import ROOT, Browser
 
 CHAMBERS = {"Right atrium", "Right ventricle", "Left atrium", "Left ventricle"}
 
@@ -32,7 +33,7 @@ class OrgansTest(Browser):
 
     def level(self, mm):
         """Height above the carina, mm."""
-        self.page.locator("#cut input").evaluate("(i, mm) => { i.value = Number(i.max) - (mm - Number(i.dataset.base)); i.dispatchEvent(new Event('input', { bubbles: true })); }", mm)
+        self.page.locator("#cut .level input").evaluate("(i, mm) => { i.value = Math.round(Number(i.max) - (mm - Number(i.dataset.lowest))); i.dispatchEvent(new Event('input', { bubbles: true })); }", mm)
         self.page.wait_for_selector(f"#cut[data-level='{mm}']", timeout=3000)
 
     def names(self, where="#view canvas", tip="#tip", grid=20):
@@ -183,9 +184,11 @@ class OrgansTest(Browser):
         self.assertLess(mean("RS6", 0), 0.5)
         self.assertGreater(mean("LS6", 0), 0.5)
         self.assertLess(mean("RS3", 1), mean("RS6", 1))  # front on top
-        self.assertTrue({"Left atrium", "Aorta"} <= set(seen), sorted(seen))
+        self.assertTrue({"Heart", "Aorta"} <= set(seen), sorted(seen))
+        self.assertLess(mean("Heart", 1), mean("Vertebra", 1))
+        self.assertTrue([n for n in seen if n.startswith("Right rib")] and [n for n in seen if n.startswith("Left rib")])
         text = self.page.locator("#cutparts").inner_text()
-        for part in ("RS6", "LS6", "Left atrium"):
+        for part in ("RS6", "LS6", "Heart", "Aorta"):
             self.assertIn(part, text)
         self.shot("24-cut")
         self.assertEqual(self.errors, [])
@@ -193,7 +196,7 @@ class OrgansTest(Browser):
     def test_the_level_can_be_changed_in_three_ways(self):
         self.cut(-50)
         at = lambda: int(self.page.locator("#cut").get_attribute("data-level"))
-        self.page.locator("#cut input").focus()
+        self.page.locator("#cut .level input").focus()
         self.page.keyboard.press("ArrowRight")
         self.assertEqual(at(), -51)
         box = self.page.locator("#cut canvas").bounding_box()
@@ -242,7 +245,7 @@ class OrgansTest(Browser):
         plain = self.picture("#cut canvas")
         self.page.mouse.click(box["x"] + box["width"] * spot[0], box["y"] + box["height"] * spot[1])
         self.assertIn("RB6", self.page.locator("#card h2").inner_text())
-        self.assertGreater(self.different(plain, self.picture("#cut canvas")), 0.15)  # the others go dark
+        self.assertGreater(self.different(plain, self.picture("#cut canvas")), 0.1)  # the others lose their colour
         self.shot("25-cut-RS6")
         self.page.locator("#list [data-id='RB6']").click()
         self.assertLess(self.different(plain, self.picture("#cut canvas")), 0.02)
@@ -250,30 +253,68 @@ class OrgansTest(Browser):
     def test_choosing_a_segment_moves_the_cut_to_it(self):
         self.cut(40)
         self.page.locator("#list [data-id='LB10']").click()
-        self.assertIn("LS10", self.page.locator("#cutparts").inner_text())
+        self.page.locator("#cutparts", has_text="LS10").wait_for(timeout=8000)  # a new slice is unpacked first
         there = self.page.locator("#cut").get_attribute("data-level")
         self.page.locator("#list [data-id='LB9']").click()  # already in this cut: the level stays
+        self.page.wait_for_timeout(400)
         self.assertEqual(self.page.locator("#cut").get_attribute("data-level"), there)
         self.level(40)  # the slider stays free
         self.assertNotIn("LS9", self.page.locator("#cutparts").inner_text())
 
     def test_choosing_a_large_bronchus_marks_it_in_the_cut(self):
-        self.cut(-45)
-        for id, low, high in (("right_upper", -14, 0), ("middle_lobe", -58, -32), ("left_upper", -36, -18), ("trachea", 10, 70)):
+        self.cut(-90)
+        self.page.locator("#cutsegments").uncheck()
+        for id, low, high in (("right_upper", -20, 0), ("middle_lobe", -58, -36), ("left_upper", -34, -18), ("trachea", 10, 80)):
             self.page.locator(f"#list [data-id='{id}']").click()
+            self.page.wait_for_timeout(250)
             level = int(self.page.locator("#cut").get_attribute("data-level"))
             self.assertTrue(low <= level <= high, f"{id}: {level}")
-            self.assertGreater(self.white(), 60, id)
+            self.assertGreater(self.yellow(), 15, id)
             self.shot(f"30-cut-{id}")
         self.page.locator("#list [data-id='trachea']").click()  # again: nothing is marked
-        self.assertLess(self.white(), 20)
+        self.assertEqual(self.yellow(), 0)
         self.assertEqual(self.errors, [])
 
-    def white(self):
-        """How many pixels of the cut are pure white and lie in a white area? Names are written in white too, but thinner."""
+    def yellow(self):
+        """Pixels of the ring around the chosen airway."""
         self.page.mouse.move(5, 5)
-        im = Image.open(io.BytesIO(self.page.locator("#cut canvas").screenshot())).convert("L").point(lambda v: 255 if v > 250 else 0).filter(ImageFilter.MinFilter(5))
-        return im.histogram()[255]
+        self.page.wait_for_timeout(200)
+        return sum(r > 200 and 130 < g < 235 and b < 140 for r, g, b in Image.open(io.BytesIO(self.page.locator("#cut canvas").screenshot())).convert("RGB").getdata())
+
+    def coloured(self):
+        """Share of the picture that is not grey."""
+        im = self.picture("#cut canvas")
+        return sum(max(c) - min(c) > 25 for c in im.getdata()) / (300 * 240)
+
+    def test_colours_and_windows_can_be_chosen(self):
+        self.cut(-50)
+        self.assertGreater(self.coloured(), 0.045)
+        self.page.locator("#cutsegments").uncheck()
+        self.assertLess(self.coloured(), 0.001, "then it is a plain CT slice")
+        lung = self.picture("#cut canvas")
+        self.page.get_by_label("Soft tissue", exact=True).first.check()
+        soft = self.picture("#cut canvas")
+        self.assertGreater(self.different(lung, soft), 0.4)
+        self.page.locator("#cutvessels").check()
+        self.assertGreater(self.coloured(), 0.04)
+        self.page.locator("#cutvessels").uncheck()
+        self.page.locator("#cutairways").check()
+        self.assertGreater(self.coloured(), 0.0005)
+
+    def test_vessels_airways_and_doubtful_names_are_named_on_pointing(self):
+        self.cut(-50)
+        seen = set(self.names("#cut canvas", "#cuttip", 70))
+        self.assertTrue([n for n in seen if n.startswith("Lung artery in RS")] and [n for n in seen if n.startswith("Lung vein in ")], sorted(seen))
+        self.assertTrue(seen & {"Right basal trunk", "Right lower lobe bronchus", "Middle lobe bronchus", "RB6 superior"}, sorted(seen))
+        self.assertIn("Left basal segments (LS7+8, LS9, LS10): borders not confirmed on this scan", seen)
+        self.assertTrue(self.page.locator("#cutunsure").is_visible())
+        self.level(40)
+        self.assertFalse(self.page.locator("#cutunsure").is_visible())
+
+    def test_the_cut_never_shows_the_test_scan(self):
+        """Its colours and names would give away the answers of the test in the CT tab."""
+        self.assertEqual(json.loads((ROOT / "app/public/cut/meta.json").read_text())["id"], "aeropath-4")
+        self.assertIn("test: 'aeropath-7'", (ROOT / "app/public/js/ct.js").read_text())
 
     def test_the_cut_is_hidden_in_other_tabs_and_comes_back(self):
         self.cut(-50)
@@ -286,12 +327,12 @@ class OrgansTest(Browser):
         self.assertEqual(self.page.locator("#cut").get_attribute("data-level"), "-50")
 
     def test_the_cut_recovers_after_a_failed_load(self):
-        self.page.route("**/vessels.glb", lambda r: r.fulfill(status=404))
+        self.page.route("**/cut/ct.bin", lambda r: r.fulfill(status=404))
         self.page.get_by_label("Horizontal cut", exact=True).click()
-        self.page.get_by_text("cut could not be loaded").wait_for(timeout=8000)
+        self.page.get_by_text("CT slices could not be loaded").wait_for(timeout=8000)
         self.assertFalse(self.page.get_by_label("Horizontal cut", exact=True).is_checked())
         self.assertFalse(self.page.locator("#cut").is_visible())
-        self.page.unroute("**/vessels.glb")
+        self.page.unroute("**/cut/ct.bin")
         self.cut()
 
     def test_everything_fits_on_a_phone(self):
@@ -302,7 +343,7 @@ class OrgansTest(Browser):
         self.cut(-50)
         self.shot("26-phone")
         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
-        for s in (".views", "#shape", "#cut canvas", "#cut input"):
+        for s in (".views", "#shape", "#cut canvas", "#cut .level input", "#cutsegments", "#cutairways"):
             b = self.page.locator(s).bounding_box()
             self.assertGreaterEqual(b["x"], 0, s)
             self.assertLessEqual(b["x"] + b["width"], 390, s)

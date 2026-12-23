@@ -1,5 +1,6 @@
 // Rules for the CT questions. No page code here.
 import { SEGMENTS } from './segments.js';
+import { t } from './i18n.js';
 
 const REACH = 2.5; // mm: how far from an airway a click may land and still mean that airway
 const AIR = -500;  // HU: denser than this is a vessel or an airway wall
@@ -20,7 +21,7 @@ export function judge(scan, voxel) {
   if (!code) return { kind: 'none' };
   if (scan.hu(...c) > AIR) return { kind: 'dense' };
   if (code === UNNAMED) return { kind: 'unnamed' };
-  if (code >= 100) return { kind: 'trunk', name: trunks.find(t => t.code === code).label };
+  if (code >= 100) return { kind: 'trunk', name: trunks.find(q => q.code === code).label };
   const { id } = SEGMENTS[code - 1];
   return confirmed(scan).includes(id) ? { kind: 'segment', id } : { kind: 'unconfirmed' };
 }
@@ -46,7 +47,7 @@ export function nextCtQuestion(history, { mode, scan, last = null, rand = Math.r
 
 /** How an airway looks on the axial slice; angle 0 = straight through the slice, 90 = within it. */
 export function describe(angle) {
-  if (angle < 30) return 'It runs through the axial slice, so it looks like a ring. Scroll up and down to follow it.';
-  if (angle > 60) return 'It runs within the axial slice, so it looks like a tube.';
-  return 'It crosses the axial slice at a slant, so it looks oval.';
+  if (angle < 30) return t('It runs through the axial slice, so it looks like a ring. Scroll up and down to follow it.');
+  if (angle > 60) return t('It runs within the axial slice, so it looks like a tube.');
+  return t('It crosses the axial slice at a slant, so it looks oval.');
 }

@@ -18,6 +18,7 @@
     <button role="tab" data-tab="ct" aria-selected="false">CT</button>
     <button role="tab" data-tab="progress" aria-selected="false">Progress</button>
   </nav>
+  <div id="language" role="group" aria-label="Language" translate="no"></div>
 </header>
 <p id="unsaved" role="status" hidden></p>
 <main>
@@ -34,13 +35,23 @@
     </div>
     <div id="tip" hidden></div>
   </section>
-  <section id="cut" aria-label="Cut through the chest" hidden>
-    <canvas role="img" aria-label="Horizontal cut through the 3D model, seen from below"></canvas>
+  <section id="cut" aria-label="Real CT slice" hidden>
+    <canvas role="img" aria-label="Horizontal CT slice, seen from below"></canvas>
     <div id="cutbar">
       <p id="cutlevel" role="status"></p>
-      <label><span>Top</span><input type="range" step="1" aria-label="Level of the cut"><span>Base</span></label>
+      <label class="level"><span>Top</span><input type="range" step="1" aria-label="Level of the cut"><span>Base</span></label>
+      <fieldset><legend>Picture</legend>
+        <label><input type="radio" name="cutwindow" value="lung" checked> Lung</label>
+        <label><input type="radio" name="cutwindow" value="mediastinum"> Soft tissue</label>
+      </fieldset>
+      <fieldset><legend>Colour</legend>
+        <label><input type="checkbox" id="cutsegments" checked> Segments</label>
+        <label><input type="checkbox" id="cutvessels"> Vessels and heart</label>
+        <label><input type="checkbox" id="cutairways"> Airways</label>
+      </fieldset>
       <p id="cutparts"></p>
-      <p class="check">Seen from below, as on CT: the patient’s right is on the left. Black with a bright ring: bronchi. This is the simulated model, not a scan.</p>
+      <p id="cutunsure" class="check" hidden>LS7+8, LS9 and LS10 are grey: their names are not confirmed on this scan.</p>
+      <p class="check">Real CT of another person (AeroPath patient 4), seen from below: the patient’s right is on the left. The level fits the 3D model, the shapes differ. Borders between segments are estimated; vessels and organs were named by software (TotalSegmentator). Not yet checked by a radiologist.</p>
     </div>
     <div id="cuttip" hidden></div>
   </section>

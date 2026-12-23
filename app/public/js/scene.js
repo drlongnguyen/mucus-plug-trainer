@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/controls/OrbitControls.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { SEGMENTS, ORGAN_NAMES, STEM_NAMES, bronchus, nodeId } from './segments.js';
+import { t } from './i18n.js';
 import { LOBE_COLOURS, ORGAN_COLOURS, SEGMENT_COLOURS, STRUCTURE, bronchusColour } from './colours.js';
 
 const TRUNK = '#8b949c', PLAIN = '#aab2b8', FADED = '#4a5259', DIM_TRUNK = '#6d767d';
@@ -116,12 +117,6 @@ export async function createScene(box, { onPick, onHover }) {
     if (last) show();
   }
 
-  /** Every closed part of the model, for the horizontal cut. */
-  async function parts() {
-    const [lungs, a, b] = await Promise.all([loadLungs(), loadVessels(), loadOrgans()]);
-    return [...lungs.regions.map(m => [m, 'lung']), ...b.map(m => [m, m.userData.organ]), ...a.map(m => [m, m.userData.vessel]), ...tree.meshes.map(m => [m, 'bronchus'])]
-      .map(([m, kind]) => ({ node: m.userData.node, ids: m.userData.ids, kind, positions: m.geometry.attributes.position.array, index: m.geometry.index.array }));
-  }
   // The level of the horizontal cut: a yellow frame around the chest with a faint pane in it.
   const level = new THREE.Group(), [W, D, FRONT] = [256, 210, 118];
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd65c', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
@@ -172,7 +167,7 @@ export async function createScene(box, { onPick, onHover }) {
     return item;
   }
   const sides = [addLabel('R', new THREE.Vector3(), 'side', 'side-R'), addLabel('L', new THREE.Vector3(), 'side', 'side-L')];
-  const depths = [addLabel('Front', new THREE.Vector3(), 'side depth', 'side-front'), addLabel('Back', new THREE.Vector3(), 'side depth', 'side-back')];
+  const depths = [addLabel(t('Front'), new THREE.Vector3(), 'side depth', 'side-front'), addLabel(t('Back'), new THREE.Vector3(), 'side depth', 'side-back')];
   function placeSides() {
     const { middle, size } = now;
     sides.forEach(({ at }, i) => at.set(middle.x + (i ? 1 : -1) * (size.x / 2 + (side === 'both' ? 12 : 26)), middle.y + size.y * 0.3, side === 'both' ? 0 : middle.z));
@@ -311,7 +306,7 @@ export async function createScene(box, { onPick, onHover }) {
 
   resize();
   setView('front');
-  return { show, setView, setShape, setSeeThrough, setVessels, setOrgans, setSide, setLevel, parts, get shape() { return now.name; }, get side() { return side; } };
+  return { show, setView, setShape, setSeeThrough, setVessels, setOrgans, setSide, setLevel, get shape() { return now.name; }, get side() { return side; } };
 }
 
 function farthestPoint(mesh, from) {

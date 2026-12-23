@@ -86,11 +86,12 @@ class ModelTest(unittest.TestCase):
 
     def test_large_bronchi_are_as_long_as_on_ct(self):
         """From border to border. Main bronchi: 5% to 95% of 503 adults on CT (doi 10.1186/s13037-025-00450-2), left also of 2107 (doi 10.1371/journal.pone.0123177);
-        intermediate bronchus: the same 2107. Others: the two open CT scans, wide limits, because the ends are a matter of convention."""
+        intermediate bronchus: the same 2107. Others: the two open CT scans, wide limits, because the ends are a matter of convention. The wall of the right upper lobe bronchus
+        is shorter than its centre line (16 and 17 mm on CT), which starts in the middle of the main bronchus."""
         border = {(a, b): np.mean([*(self.rim(a) & self.rim(b))], axis=0) for a, b in JOINTS}
         start = {b: p for (_, b), p in border.items()} | {"trunk_right_main": np.zeros(3), "trunk_left_main": np.zeros(3)}
         for n, to, low, high in (("right_main", "intermedius", 18, 33), ("left_main", "left_upper", 34, 62), ("intermedius", "right_lower", 16, 45), ("right_lower", "right_basal", 4, 16),
-                                 ("left_upper", "left_upper_division", 8, 20), ("left_lower", "left_basal", 8, 20), ("right_upper", None, 12, 24), ("middle_lobe", None, 12, 32),
+                                 ("left_upper", "left_upper_division", 8, 20), ("left_lower", "left_basal", 8, 20), ("right_upper", None, 7, 16), ("middle_lobe", None, 12, 32),
                                  ("left_upper_division", None, 8, 20), ("right_basal", None, 18, 36), ("left_basal", None, 18, 36)):
             way = (np.array([border[f"trunk_{n}", f"trunk_{to}"]]) if to else self.nodes[f"trunk_{n}"].vertices) - start[f"trunk_{n}"]
             length = np.percentile(np.linalg.norm(way, axis=1), 95)
@@ -118,6 +119,24 @@ class ModelTest(unittest.TestCase):
             for p in rim[a] & rim[b]:
                 self.assertGreater(A[p] @ B[p], 0.99, f"{a}, {b}")
 
+    def test_segments_of_the_right_upper_lobe_begin_where_they_leave(self):
+        """A user saw it in the 3D view: the lobar bronchus covered the first 8 to 10 mm of RB2 and RB3, and the root of RB1 was missing."""
+        middle = np.array([-33.7, -7, 0.8])  # where the three centre lines meet
+        lobar = self.nodes["trunk_right_upper"].sample(20000) - middle
+        for s, way in (("RB2", (-0.8, 0.12, -0.6)), ("RB3", (-0.51, -0.12, 0.85))):
+            self.assertLess((lobar @ np.array(way)).max(), 6, f"the lobar bronchus reaches into {s}")
+        for s, axis in (("RB2", (-0.8, 0.12, -0.6)), ("RB3", (-0.51, -0.12, 0.85)), ("RB1", (0, 1, 0))):
+            own = (self.nodes[f"airway_{s}"].vertices - middle) @ np.array(axis, float)
+            self.assertLess(own.min(), 4.2, f"the root of {s} is missing")
+
+    def test_no_scraps_of_a_segment_lie_on_another_bronchus(self):
+        """Flat cuts used to leave thin slivers of RB1 on RB2 and on the main bronchus, and of LB1+2 beside LB3."""
+        for s in SEGS:
+            for part in self.nodes[f"airway_{s}"].split(only_watertight=False):
+                if part.area < 12:
+                    away = min(cKDTree(self.nodes[n].vertices).query(part.vertices)[0].min() for n in FROM)
+                    self.assertGreater(away, 3, f"{s}: a scrap of {part.area:.1f} mm2 at {part.vertices.mean(0).round(0)}")
+
     def test_last_branch_starts_right_after_its_sibling_leaves(self):
         # beyond the last sibling, a trunk supplies one segment only, so it belongs to that segment
         for seg, sibling, trunk in (("LB1_2", "LB3", "trunk_left_upper_division"), ("RB10", "RB9", "trunk_right_basal"), ("RB1", "RB2", "trunk_right_upper")):
@@ -125,7 +144,7 @@ class ModelTest(unittest.TestCase):
             sib, own = (self.nodes[f"airway_{s}"].sample(8000) for s in (sibling, seg))
             takeoff = sib[np.abs(trimesh.proximity.closest_point(self.nodes[trunk], sib)[1]) < 0.8].mean(0)
             near = np.linalg.norm(own - takeoff, axis=1).min()
-            self.assertLess(near, 8, f"{seg} starts {near:.0f} mm from where {sibling} leaves")
+            self.assertLess(near, 7, f"{seg} starts {near:.0f} mm from where {sibling} leaves")
             up = np.sign(self.c(seg, Y) - takeoff[Y])
             beyond = wall[(np.linalg.norm(wall - takeoff, axis=1) < 25) & (up * (wall[:, Y] - takeoff[Y]) > 7)]
             beyond = beyond[np.abs(beyond[:, X] - takeoff[X]) < 12]

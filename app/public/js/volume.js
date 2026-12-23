@@ -1,4 +1,6 @@
 // Reads a prepared CT scan and cuts slices from it. No page code here.
+import { t } from './i18n.js';
+
 // Voxels run x to the patient's left, y to the back, z to the head (see tools/build_scan.py).
 export const WINDOWS = { lung: { level: -600, width: 1500 }, mediastinum: { level: 40, width: 400 } };
 
@@ -12,10 +14,10 @@ export const PLANES = {
 export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), onProgress = () => {} } = {}) {
   const get = async name => {
     const r = await fetch(`${url}/${name}`);
-    if (!r.ok) throw new Error(`This CT scan is not on this computer (${name} is missing)`);
+    if (!r.ok) throw new Error(t('This CT scan is not on this computer ({file} is missing)', { file: name }));
     return r;
   };
-  const damaged = name => new Error(`The CT scan file ${name} is damaged or incomplete`);
+  const damaged = name => new Error(t('The CT scan file {file} is damaged or incomplete', { file: name }));
   const meta = await (await get('meta.json')).json().catch(() => null);
   if (meta?.size?.length !== 3 || meta.spacing?.length !== 3 || !Array.isArray(meta.segments) || !Array.isArray(meta.trunks)) throw damaged('meta.json');
   const [nx, ny, nz] = meta.size, total = nx * ny * nz;

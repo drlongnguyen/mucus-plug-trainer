@@ -32,7 +32,7 @@ from skimage.graph import MCP_Geometric
 
 from blend import Joined, closed, named, share_out, upright
 from build_lungs import Body
-from build_model import CENTRAL, PIECES, SEGMENTS, TRUNKS, read_obj
+from build_model import CENTRAL, PIECES, SEGMENTS, TRUNKS, on_left, read_obj
 
 LEFT_WALL, RIGHT_WALL = 9.0, 3.8  # mm
 CAVITY = {"left_ventricle": "FJ2422", "right_ventricle": "FJ2423", "left_atrium": "FJ2425", "right_atrium": "FJ2424"}
@@ -135,7 +135,7 @@ def central(body, name):
 
 
 # the pieces of the right and of the left stem in model.glb
-LARGE = [{name for piece in PIECES for name in piece[:2] if ("left" in piece[0]) == left} for left in (False, True)]
+LARGE = [{name for piece in PIECES for name in piece[:2] if on_left(piece[0]) == left} for left in (False, True)]
 
 
 def airways(body):

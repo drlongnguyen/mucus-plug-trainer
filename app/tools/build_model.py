@@ -39,14 +39,6 @@ STEMS = {
     "trunk_lingula": ("FJ2441", "LB5", "LB4", "trunk_left"),
     "trunk_LB9_10": ("FJ2446", "LB10", "LB9", "trunk_left"),
 }
-# Past the last sibling a trunk supplies one segment only. That end piece is given to the segment.
-# segment: (trunk, sibling that leaves last, end of the trunk in mm from the carina)
-ENDS = {
-    "LB1_2": ("trunk_left", "LB3", (65, 10, 8)),
-    "RB1": ("trunk_right", "RB2", (-32, 10, -1)),
-    "RB10": ("trunk_right", "RB9", (-46, -82, -16)),
-}
-
 # In the source RB7 turns inwards almost to the midline, into the place of the heart. In CT patients 7 and 4 of AeroPath it runs nearly
 # straight down and a little forwards, 47 and 28 degrees away from that. It is turned to the mean of these two; its length stays (50 mm;
 # CT 49 and 51 mm). The source has no vessels for RB7, so nothing else has to move.
@@ -54,21 +46,36 @@ ENDS = {
 TURNED = {"RB7": ("trunk_right", (-0.09, -0.94, 0.34))}
 BEND = 16.0  # mm: the turn is spread over this length, so that the bronchus has no kink
 
-# The source draws each side from the main bronchus to the base as one tube with two side branches. The app shows main, lobar and basal
-# bronchi one by one, so these tubes are divided by flat cuts; nothing is added or moved. Where a bronchus ends is a convention: here a
-# main bronchus ends at the far edge of the upper lobe opening, a lower lobe bronchus just below B6. Compared with the two CT scans in the app.
-# (new piece, piece it is cut from, point on the cut, direction in which the new piece lies); mm in the app, x left, y up, z front
+# The source draws each side from the main bronchus to the base as one tube with its side branches. The app shows main, lobar and basal bronchi
+# one by one, so these tubes are divided; nothing is added or moved. Where a bronchus ends is a convention: here a main bronchus ends at the far
+# edge of the upper lobe opening, a lower lobe bronchus just below B6. Compared with the two CT scans in the app.
+# (new piece, piece it is cut from, point on the cut, direction in which the new piece lies); mm in the app, x left, y up, z front.
+# Pieces called airway_* belong to that segment: the source draws the first part of these segmental bronchi on the large tube.
 PIECES = [
-    ("trunk_right_upper", "trunk_right_main", (-29.0, -6.5, 1.0), (-0.92, 0.38, 0)),
+    ("trunk_right_upper", "trunk_right_main", (-26.0, -6.5, 1.0), (-0.79, 0.61, 0)),
+    ("airway_RB1", "trunk_right_upper", "lines", 0.6),
+    ("airway_RB2", "trunk_right_upper", "lines", 2.0),
+    ("airway_RB3", "trunk_right_upper", "lines", 2.0),
     ("trunk_intermedius", "trunk_right_main", (-20.5, -14.0, -1.0), (-0.45, -0.88, -0.16)),
     ("trunk_middle_lobe", "trunk_intermedius", (-33.0, -40.0, 4.0), (-0.2, -0.15, 0.97)),
     ("trunk_right_lower", "trunk_intermedius", (-27.5, -31.0, -4.0), (-0.3, -0.82, -0.49)),
     ("trunk_right_basal", "trunk_right_lower", (-32.2, -41.0, -5.5), (-0.41, -0.88, -0.25)),
+    ("airway_RB10", "trunk_right_basal", (-42.3, -62.2, -11.3), (-0.3, -0.92, -0.25)),
     ("trunk_left_lower", "trunk_left_main", (48.0, -36.0, -8.0), (0.15, -0.98, -0.1)),
     ("trunk_left_upper", "trunk_left_main", (46.5, -28.0, -5.5), (0.97, 0.2, 0.1)),
     ("trunk_left_upper_division", "trunk_left_upper", (60.5, -19.5, 0.3), (0.35, 0.86, 0.39)),
+    ("airway_LB1_2", "trunk_left_upper_division", (64.1, -10.4, 4.0), (0.1, 0.96, 0.25)),
     ("trunk_left_basal", "trunk_left_lower", (55.0, -45.0, -11.2), (0.6, -0.77, -0.2)),
+    ("trunk_LB9_10", "trunk_left_basal", (66.3, -60.4, -15.4), (0.3, -0.93, -0.2)),
 ]
+# Where three branches leave together, flat cuts do not fit. There every point of the wall belongs to the nearest centre line ("lines" above;
+# the number: by how many mm it must be nearer). So each branch begins where its own centre line leaves the parent. Measured on the source.
+LINES = {"trunk_right_upper": [(-18, -8, 0), (-33.7, -7, 0.8)], "airway_RB1": [(-30.8, -6.8, 0.4), (-31.1, 0, -0.5), (-32.6, 6, -0.9)],
+         "airway_RB2": [(-33.7, -7, 0.8), (-43, -5.6, -6.2)], "airway_RB3": [(-33.7, -7, 0.8), (-39.6, -8.4, 10.6)]}
+
+
+def on_left(name):
+    return "left" in name or "_LB" in name
 
 
 def read_obj(path):
@@ -123,28 +130,17 @@ def turn(branch, trunk, direction):
     return branch
 
 
-def cut_end(trunk, sibling, end):
-    """Split off the end of `trunk` just past where `sibling` leaves it. Returns (end piece, rest)."""
-    pts = evenly(trunk, 40000)
-    far = np.linalg.norm(pts - end, axis=1)
-    tip = pts[np.argsort(far)[:150]].mean(0)
-    far = np.linalg.norm(pts - tip, axis=1)
-    axis = tip - pts[(far > 7) & (far < 12)].mean(0)
-    axis /= np.linalg.norm(axis)
-    on_trunk = evenly(sibling, 20000)
-    on_trunk = on_trunk[cKDTree(pts).query(on_trunk)[0] < 0.8]
-    past = np.median((on_trunk - tip) @ axis) + 3  # mm beyond the middle of the sibling's opening
-    centre = tip + axis * past
-    # The plane also crosses the trunk elsewhere, so keep only what lies around the tip. Slicing can
-    # leave loose slivers along the edge: sort every loose part by distance, not just the largest one.
-    piece, rest = [], [trunk.slice_plane(centre, -axis)]
-    for part in trunk.slice_plane(centre, axis).split(only_watertight=False):
-        (piece if np.linalg.norm(part.triangles_center - tip, axis=1).max() < 2 * abs(past) + 8 else rest).append(part)
-    return trimesh.util.concatenate(piece), trimesh.util.concatenate(rest)
+def away(points, line):
+    """Distance of points from a line with corners."""
+    best = np.full(len(points), np.inf)
+    for a, b in zip(np.array(line[:-1], float), np.array(line[1:], float)):
+        along = np.clip((points - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+        best = np.minimum(best, np.linalg.norm(points - a - along[:, None] * (b - a), axis=1))
+    return best
 
 
 def divide(mesh, whole, pieces):
-    """Divide one tube into named pieces by flat cuts, each only through the part of the tube around its point. Neighbours keep the same
+    """Divide one tube into named pieces, each cut going only through the part of the tube around its point. Neighbours keep the same
     points and the same normals along the cut, so that no line shows in the light. `whole`: name of what is left at the start of the tube."""
     v, f, normal = [*mesh.vertices], [tuple(x) for x in mesh.faces], [*mesh.vertex_normals]
     name = [whole] * len(f)
@@ -159,11 +155,17 @@ def divide(mesh, whole, pieces):
         return [set(g) for g in nx.connected_components(nx.Graph([*pairs, *((i, i) for i in faces)]))]
 
     for new, old, point, direction in pieces:
-        point, direction = np.array(point, float), np.array(direction) / np.linalg.norm(direction)
-        far = (np.array(v) - point) @ direction
+        if point == "lines":  # how much nearer to its own centre line than to the others
+            others = [LINES[n] for n in dict.fromkeys(name) if n != new and n in LINES] + [LINES[n] for n, o, *_ in pieces if o == old and n in LINES and n not in name and n != new]
+            far = np.min([away(np.array(v), q) for q in others], axis=0) - away(np.array(v), LINES[new]) - direction
+            point = np.array(LINES[new][1])
+        else:
+            point, direction = np.array(point, float), np.array(direction) / np.linalg.norm(direction)
+            far = (np.array(v) - point) @ direction
+        far = [*far]
         assert np.abs(far).min() > 1e-7, f"{new}: a corner lies exactly on the cut, move it a little"
-        mine = [i for i, n in enumerate(name) if n == old]
-        across = groups([i for i in mine if min(far[list(f[i])]) < 0 < max(far[list(f[i])])])
+        across = groups([i for i, n in enumerate(name) if n == old and min(far[c] for c in f[i]) < 0 < max(far[c] for c in f[i])])
+        assert across, f"{new}: the cut does not meet {old}"
         ring = min(across, key=lambda g: np.linalg.norm(np.mean([v[c] for i in g for c in f[i]], axis=0) - point))
         middle, cut = {}, set()
 
@@ -176,6 +178,7 @@ def divide(mesh, whole, pieces):
                 v.append(v[e[0]] + s * (v[e[1]] - v[e[0]]))
                 n = normal[e[0]] + s * (normal[e[1]] - normal[e[0]])
                 normal.append(n / np.linalg.norm(n))
+                far.append(0.0)
             return middle[e]
 
         for i in ring:
@@ -188,7 +191,7 @@ def divide(mesh, whole, pieces):
             for extra in ((p, b, c), (p, c, q)):
                 f.append(extra)
                 name.append(old)
-        beyond = {i for i in [*ring, *range(len(f) - 2 * len(ring), len(f))] if max((np.array(v[c]) - point) @ direction for c in f[i]) > 1e-6}
+        beyond = {i for i in [*ring, *range(len(f) - 2 * len(ring), len(f))] if max(far[c] for c in f[i]) > 0}
         for g in groups([i for i, n in enumerate(name) if n == old], cut):
             if g & beyond:
                 assert not (g & ring) - beyond, f"{new}: the cut does not go all the way round"
@@ -231,26 +234,25 @@ def main(folder, out):
         scene.add_geometry(mesh, node_name=name, geom_name=name)
 
     trunks = {name: load([element]) for name, element in TRUNKS.items()}
-    ends = {}
-    for seg, (trunk, sibling, end) in ENDS.items():
-        branch = load([e for c in SEGMENTS[sibling] for e in concept[c]])
-        ends[seg], trunks[trunk] = cut_end(trunks[trunk], branch, end)
     add("trunk_trachea", trunks["trunk_trachea"])
     large = {}
     for side in ("right", "left"):
         tube = trimesh.Trimesh(trunks[f"trunk_{side}"].vertices, trunks[f"trunk_{side}"].faces, process=True)
-        own = [p for p in PIECES if ("left" in p[0]) == (side == "left")]
+        own = [p for p in PIECES if on_left(p[0]) == (side == "left")]
         large |= divide(tube, f"trunk_{side}_main", own)
     cut = {}
     for name, (element, seg, sibling, trunk) in STEMS.items():
         branch = load([e for c in SEGMENTS[sibling] for e in concept[c]])
         stem, cut[seg] = cut_stem(load([element]), load([TRUNKS[trunk]]), branch)
-        if name in large:  # the source draws the first part of this stem on the large tube as well
+        if name in large:  # the source draws the first part of this stem on the large tube as well: only what lies beyond the cut counts
+            point, direction = next(p[2:] for p in PIECES if p[0] == name)
+            stem = stem.slice_plane(point, np.array(direction) / np.linalg.norm(direction))
             large[name] = trimesh.util.concatenate([large[name], trimesh.Trimesh(stem.vertices, stem.faces, process=True)])
         else:
             add(name, stem)
     for name, mesh in large.items():
-        add(name, mesh, ready=True)
+        if name.startswith("trunk_"):
+            add(name, mesh, ready=True)
 
     for seg, bronchi in SEGMENTS.items():
         elements = [e for c in bronchi for e in concept[c]]
@@ -258,7 +260,7 @@ def main(folder, out):
         airway = load([e for e in elements if e != stem_holder])
         if seg in TURNED:
             airway = turn(airway, trunks[TURNED[seg][0]], TURNED[seg][1])
-        add(f"airway_{seg}", trimesh.util.concatenate([airway] + [d[seg] for d in (cut, ends) if seg in d]))
+        add(f"airway_{seg}", trimesh.util.concatenate([airway] + [d[k] for d, k in ((cut, seg), (large, f"airway_{seg}")) if k in d]))
 
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_bytes(scene.export(file_type="glb", include_normals=True))

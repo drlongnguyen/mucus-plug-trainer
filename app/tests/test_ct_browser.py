@@ -256,7 +256,7 @@ class CtTest(Browser):
         self.assertIn("draft names", self.page.locator("#ctpanel").inner_text().lower())
         button = lambda n: self.page.locator("#ctpanel").get_by_role("button", name=n, exact=True)
         ask = lambda: self.page.locator("#ctpanel").get_attribute("data-ask")
-        button("Right").click()
+        button("Correct").click()
         self.assertEqual(ask(), "RB2")  # moves on by itself
         button("Wrong").click()
         self.assertEqual(ask(), "RB2")  # stays for the correction
