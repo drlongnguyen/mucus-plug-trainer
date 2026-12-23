@@ -155,6 +155,13 @@ label:has(input:disabled) { color: var(--soft); opacity: .6; }
 .chips span { border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; color: var(--soft); }
 .chips .right { border-color: var(--right); } .chips .wrong { border-color: var(--wrong); }
 footer { padding: 6px 18px; border-top: 1px solid var(--line); color: var(--soft); font-size: 12px; }
+footer button { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; text-decoration: underline; }
+#credits { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); margin: auto; padding: 18px 22px; overflow-y: auto; overflow-wrap: anywhere; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+#credits::backdrop { background: rgb(0 0 0 / .6); }
+#credits h3 { margin: 16px 0 3px; }
+#credits h3::before { display: none; }
+#credits > * + p { margin-top: 4px; }
+#creditsclose { float: right; }
 @media (max-width: 900px) {
   body { height: auto; min-height: 100vh; }
   header { flex-wrap: wrap; gap: 6px 14px; }

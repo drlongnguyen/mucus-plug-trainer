@@ -135,6 +135,29 @@
   </section>
   <section id="progress" hidden></section>
 </main>
-<footer>3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International. CT: <a href="https://doi.org/10.5281/zenodo.10069289" target="_blank" rel="noopener">AeroPath</a>, CC BY 4.0, adapted. For learning only, not for clinical use.</footer>
+<footer>3D model: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International, changed. CT: AeroPath (CC BY 4.0) and LIDC-IDRI (CC BY 3.0), changed. <button id="showcredits">Credits and licences</button>. <span>For learning only, not for clinical use.</span></footer>
+<dialog id="credits" aria-labelledby="creditstitle">
+  <button id="creditsclose">Close</button>
+  <h2 id="creditstitle">Credits and licences</h2>
+  <p>This app builds on the work of others. Their licences allow it, as long as they are named and changes are stated. They have not checked or endorsed this app.</p>
+  <h3>3D model of bronchi, vessels and heart</h3>
+  <p><a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html" target="_blank" rel="noopener" translate="no">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" translate="no">CC BY 4.0</a>)</p>
+  <p class="check"><b>Changed:</b> <span>only the parts needed were taken; bronchi divided and named, RB7 turned; walls of the ventricles rebuilt; vessels joined into smooth surfaces, some of them moved.</span></p>
+  <h3>CT scans of patients 4 and 7</h3>
+  <p><a href="https://doi.org/10.5281/zenodo.10069289" target="_blank" rel="noopener" translate="no">AeroPath, Hofstad et al. 2023</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" translate="no">CC BY 4.0</a>), <a href="https://doi.org/10.1371/journal.pone.0311416" target="_blank" rel="noopener" translate="no">Støverud et al. 2024</a></p>
+  <p class="check"><b>Changed:</b> <span>cropped, resampled, stored as compressed pictures; names of airways, lobes, segments and organs added. The lung surface and fissures of patient 7, bent to fit, are used for the 3D lungs.</span></p>
+  <h3>Reading cases, scans</h3>
+  <p><a href="https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX" target="_blank" rel="noopener" translate="no">LIDC-IDRI, Armato et al. 2015</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener" translate="no">CC BY 3.0</a>), <a href="https://doi.org/10.1118/1.3528204" target="_blank" rel="noopener" translate="no">Armato et al. 2011</a>, <a href="https://doi.org/10.1007/s10278-013-9622-7" target="_blank" rel="noopener" translate="no">The Cancer Imaging Archive, Clark et al. 2013</a>, <a href="https://doi.org/10.1148/rg.230180" target="_blank" rel="noopener" translate="no">Imaging Data Commons, Fedorov et al. 2023</a></p>
+  <p class="check"><b>Changed:</b> <span>cropped, very thin slices averaged in pairs, stored as compressed pictures; lobes added.</span></p>
+  <p class="check">We acknowledge the National Cancer Institute and the Foundation for the National Institutes of Health, and their critical role in the creation of the free publicly available LIDC/IDRI Database.</p>
+  <h3>Reading cases, key of the mucus plugs</h3>
+  <p><a href="https://doi.org/10.1183/23120541.00377-2025" target="_blank" rel="noopener" translate="no">Sonoda et al. 2025</a>, <a href="https://github.com/miscelllaneous/MucusPlugDetector" target="_blank" rel="noopener" translate="no">MucusPlugDetector, © 2026 Yuki Sonoda</a> (<a href="licences.txt" target="_blank" rel="noopener" translate="no">MIT</a>)</p>
+  <p class="check"><b>Changed:</b> <span>each plug stored as a list of points; its lobe and an estimate of its segment added.</span></p>
+  <h3>Programs</h3>
+  <p><span>3D display:</span> <a href="https://threejs.org/" target="_blank" rel="noopener" translate="no">three.js</a> (<a href="licences.txt" target="_blank" rel="noopener" translate="no">MIT</a>). <span>Lobes, vessels and organs on CT were found with</span> <a href="https://github.com/wasserth/TotalSegmentator" target="_blank" rel="noopener" translate="no">TotalSegmentator</a> (<a href="https://doi.org/10.1148/ryai.230024" target="_blank" rel="noopener" translate="no">Wasserthal et al. 2023</a>, <a href="https://doi.org/10.1038/s41597-025-06074-6" target="_blank" rel="noopener" translate="no">Liu et al. 2025</a>) <span>and</span> <a href="https://github.com/JoHof/lungmask" target="_blank" rel="noopener" translate="no">lungmask</a> (<a href="https://doi.org/10.1186/s41747-020-00173-2" target="_blank" rel="noopener" translate="no">Hofmanninger et al. 2020</a>).</p>
+  <h3>Anatomy texts</h3>
+  <p>Facts from published studies, in our own words. Each card names its sources.</p>
+  <p><a href="licences.txt" target="_blank" rel="noopener">Full list with the licence texts</a></p>
+</dialog>
 </body>
 </html>

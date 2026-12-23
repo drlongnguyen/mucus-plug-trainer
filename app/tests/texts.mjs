@@ -8,7 +8,7 @@ const at = path => new URL(`../public/${path}`, import.meta.url), read = path =>
 export function texts() {
   const all = new Map(), add = (text, where) => { if (text && /[a-z]/i.test(text)) all.set(text, where); };
   // the page
-  const html = read('index.html').replace(/<head>[\s\S]*<\/head>|<!--[\s\S]*?-->/g, '');
+  const html = read('index.html').replace(/<head>[\s\S]*<\/head>|<!--[\s\S]*?-->/g, '').replace(/<a [^>]*translate="no"[^>]*>[^<]*<\/a>/g, '');
   for (const m of html.matchAll(/>([^<]+)</g)) add(m[1].trim().replace(/\s+/g, ' ').replaceAll('&amp;', '&'), 'index.html');
   for (const m of html.matchAll(/ (?:title|aria-label|placeholder)="([^"]+)"/g)) add(m[1], 'index.html');
   add('Mucus Plug Trainer', 'index.html');

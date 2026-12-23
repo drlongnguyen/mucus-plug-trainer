@@ -51,6 +51,32 @@ class LanguageTest(Browser):
         self.shot("31-vi-card")
         self.assertEqual(self.missing(), [])
 
+    def test_credits_open_and_close_in_both_languages(self):
+        """Asked for by the licences: authors, licences and changes can be read in the app itself, on every tab."""
+        box = self.page.locator("#credits")
+        for language, button, words in (("en", "Credits and licences", ("BodyParts3D, © The Database Center for Life Science", "AeroPath", "LIDC-IDRI", "National Cancer Institute", "Sonoda", "Changed:", "three.js")),
+                                        ("vi", "Nguồn và giấy phép", ("BodyParts3D, © The Database Center for Life Science", "AeroPath", "LIDC-IDRI", "Viện Ung thư Quốc gia", "Sonoda", "Đã chỉnh sửa:", "three.js"))):
+            if language == "vi":
+                self.vietnamese()
+            for tab in ("explore", "ct"):
+                self.page.locator(f"[role=tab][data-tab={tab}]").click()
+                self.assertFalse(box.is_visible())
+                self.page.locator("footer").get_by_role("button", name=button).click()
+                for w in words:
+                    self.assertIn(w, box.inner_text(), language)
+                self.page.keyboard.press("Escape") if tab == "ct" else box.get_by_role("button").first.click()
+                self.assertFalse(box.is_visible())
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.locator("footer").get_by_role("button", name="Nguồn và giấy phép").click()
+        b = box.bounding_box()
+        self.assertTrue(b["x"] >= 0 and b["x"] + b["width"] <= 390 and b["y"] >= 0 and b["y"] + b["height"] <= 844, b)
+        self.assertLessEqual(box.evaluate("d => d.scrollWidth - d.clientWidth"), 0)
+        self.shot("36-vi-credits-phone")
+        link = box.locator("a[href='licences.txt']").last
+        self.assertIn("Yuki Sonoda", self.page.evaluate("u => fetch(u).then(r => r.text())", link.get_attribute("href")))
+        self.assertEqual(self.missing(), [])
+        self.assertEqual(self.errors, [])
+
     def test_quiz_progress_and_messages(self):
         self.vietnamese()
         self.tab("Trắc nghiệm")

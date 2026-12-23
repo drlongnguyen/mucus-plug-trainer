@@ -1,0 +1,116 @@
+MUCUS PLUG TRAINER: WORKS OF OTHERS, THEIR AUTHORS AND LICENCES
+
+This file covers the material by others that is part of this app, or was used to
+make it. Their authors have not checked or endorsed the app.
+
+==============================================================================
+1. 3D MODEL OF BRONCHI, VESSELS AND HEART
+==============================================================================
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
+Source:   https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html
+Licence:  https://creativecommons.org/licenses/by/4.0/
+Paper:    Mitsuhashi et al. 2009, https://doi.org/10.1093/nar/gkn613
+Changed:  only the parts needed were taken. Bronchi divided and named, one of
+          them (RB7) turned; walls of the ventricles rebuilt; vessels joined into
+          smooth surfaces and some of them moved. Files: app data model.glb,
+          vessels.glb, heart.glb. Details: README of the source code.
+
+==============================================================================
+2. CT SCANS IN EXPLORE AND IN THE CT TAB (PATIENTS 4 AND 7)
+==============================================================================
+AeroPath, by Hofstad, Bouget, Pedersen, Støverud and others
+Source:   https://doi.org/10.5281/zenodo.10069289
+Licence:  https://creativecommons.org/licenses/by/4.0/
+Paper:    Støverud et al. 2024, https://doi.org/10.1371/journal.pone.0311416
+Changed:  cropped, resampled, stored as compressed pictures; names of airways,
+          lobes, segments and organs added. The lung surface and the fissures of
+          patient 7, bent to fit, are used for the 3D lungs (lungs.glb).
+
+==============================================================================
+3. READING CASES: THE SCANS
+==============================================================================
+LIDC-IDRI, by Armato et al.
+Source:   https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX
+Licence:  https://creativecommons.org/licenses/by/3.0/
+Papers:   Armato et al. 2011, https://doi.org/10.1118/1.3528204
+          The Cancer Imaging Archive: Clark et al. 2013, https://doi.org/10.1007/s10278-013-9622-7
+          Imaging Data Commons, where the scans were downloaded: Fedorov et al. 2023, https://doi.org/10.1148/rg.230180
+Changed:  cropped, very thin slices averaged in pairs, stored as compressed pictures; lobes added.
+
+We acknowledge the National Cancer Institute and the Foundation for the National Institutes of Health, and their critical role in the creation of the free publicly available LIDC/IDRI Database.
+
+==============================================================================
+4. READING CASES: THE KEY
+==============================================================================
+Mucus plugs marked by the readers of Sonoda et al. 2025
+Paper:    https://doi.org/10.1183/23120541.00377-2025
+Source:   https://github.com/miscelllaneous/MucusPlugDetector (folder ground_truth)
+Changed:  each plug stored as a list of points; its lobe and an estimate of its segment added.
+Licence:
+
+MIT License
+
+Copyright (c) 2026 Yuki Sonoda
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+5. 3D DISPLAY
+==============================================================================
+three.js, https://threejs.org/, unmodified
+Licence:
+
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+==============================================================================
+6. PROGRAMS USED TO FIND LOBES, VESSELS AND ORGANS ON CT
+==============================================================================
+These programs are not part of the app; only their results are.
+TotalSegmentator (Apache License 2.0), tasks "total" and "lung_vessels"
+          https://github.com/wasserth/TotalSegmentator
+          Wasserthal et al. 2023, https://doi.org/10.1148/ryai.230024
+          Lung vessels: Liu et al. 2025, https://doi.org/10.1038/s41597-025-06074-6
+lungmask (Apache License 2.0)
+          https://github.com/JoHof/lungmask
+          Hofmanninger et al. 2020, https://doi.org/10.1186/s41747-020-00173-2
+
+==============================================================================
+7. ANATOMY TEXTS
+==============================================================================
+Facts from published studies, in our own words. Each card names its sources with links.

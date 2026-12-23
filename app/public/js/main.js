@@ -319,6 +319,9 @@ async function start() {
   $('#cutting').onchange = setCut;
   $('#seethrough input').oninput = e => view?.setSeeThrough(Number(e.target.value));
   $('#next').onclick = ask;
+  $('#showcredits').onclick = () => $('#credits').showModal();
+  $('#creditsclose').onclick = () => $('#credits').close();
+  $('#credits').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); }; // beside the box
   if (online) $('footer').append(` ${t('Your quiz answers are saved only in this browser.')}`);
   languages();
   const back = comeBack();

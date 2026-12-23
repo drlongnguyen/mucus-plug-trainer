@@ -26,7 +26,7 @@ export const phrase = (text, nodes) => find(text).split(/(\{\w+\})/).filter(Bool
 export function translatePage(root = document.documentElement) {
   root.lang = lang;
   if (!words) return;
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.data.trim() && !n.parentElement.closest('script, style, [translate=no]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (/\p{L}/u.test(n.data) && !n.parentElement.closest('script, style, [translate=no]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
   for (let n; (n = walk.nextNode());) n.data = n.data.replace(n.data.trim(), t(n.data.trim().replace(/\s+/g, ' ')));
   for (const a of ['title', 'aria-label', 'placeholder']) for (const n of root.querySelectorAll(`[${a}]`)) n.setAttribute(a, t(n.getAttribute(a)));
 }

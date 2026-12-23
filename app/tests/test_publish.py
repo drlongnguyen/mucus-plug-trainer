@@ -35,6 +35,7 @@ class PublishTest(unittest.TestCase):
                 self.assertIn(f"scans/{scan}/{f}", page)
         self.assertFalse([f for f in page if f.startswith("scans/") and f.split("/")[1] not in [*named, *cases]])
         self.assertIn("data/lungs.glb", page)
+        self.assertIn("licences.txt", page)
         self.assertFalse([f for f in page if "my-own-patient" in f])
         for private in ("design.md", "plan.md", "reference.md", "publish.sh", "scans/"):
             self.assertNotIn(private, source)

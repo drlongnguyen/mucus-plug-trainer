@@ -50,8 +50,11 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 
 ## Sources
 
-- CT scans and airway outlines: AeroPath, https://doi.org/10.5281/zenodo.10069289 (CC BY 4.0), patients 7 and 4. Changed: cropped, resampled, stored in 8 bits. Airway names, lobes and segments added by this project. The lung surface and the fissures of patient 7 are also used, bent to fit, in the 3D lungs in Explore.
-- Reading cases, scans: LIDC-IDRI, Armato et al., https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX (CC BY 3.0), from the NCI Imaging Data Commons. Changed: cropped, very thin slices averaged in pairs, stored in 8 bits. We acknowledge the National Cancer Institute and the Foundation for the National Institutes of Health, and their critical role in the creation of the free publicly available LIDC/IDRI Database.
+Authors, licences and changes are also in the app (**Credits and licences**, at the bottom of every page); the full list with the licence texts is in `app/public/licences.txt`.
+
+- 3D model: BodyParts3D, Mitsuhashi et al. 2009, https://doi.org/10.1093/nar/gkn613 (CC BY 4.0). Changed, see above.
+- CT scans and airway outlines: AeroPath, https://doi.org/10.5281/zenodo.10069289 (CC BY 4.0), Støverud et al. 2024, https://doi.org/10.1371/journal.pone.0311416, patients 7 and 4. Changed: cropped, resampled, stored in 8 bits. Airway names, lobes and segments added by this project. The lung surface and the fissures of patient 7 are also used, bent to fit, in the 3D lungs in Explore.
+- Reading cases, scans: LIDC-IDRI, Armato et al., https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX (CC BY 3.0), and Armato et al. 2011, https://doi.org/10.1118/1.3528204; The Cancer Imaging Archive, Clark et al. 2013, https://doi.org/10.1007/s10278-013-9622-7; downloaded from the NCI Imaging Data Commons, Fedorov et al. 2023, https://doi.org/10.1148/rg.230180. Changed: cropped, very thin slices averaged in pairs, stored in 8 bits. We acknowledge the National Cancer Institute and the Foundation for the National Institutes of Health, and their critical role in the creation of the free publicly available LIDC/IDRI Database.
 - Reading cases, key: Sonoda et al. 2025, https://doi.org/10.1183/23120541.00377-2025; masks from https://github.com/miscelllaneous/MucusPlugDetector (MIT licence)
 - Rule for mucus plugs: Dunican et al. 2018, https://doi.org/10.1172/JCI95693
 - Vessels, heart, organs and bones on the slices of the horizontal cut: found with TotalSegmentator 2.16, https://github.com/wasserth/TotalSegmentator (Apache 2.0), tasks `total` and `lung_vessels`; Wasserthal et al. 2023, https://doi.org/10.1148/ryai.230024
