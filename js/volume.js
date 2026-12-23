@@ -12,17 +12,55 @@ export const PLANES = {
   sagittal: { axis: 0, u: 1, v: 2, up: true, sides: ['A', 'P', 'S', 'I'], label: 'Sagittal', ends: ['Right', 'Left'] },
 };
 
-export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), onProgress = () => {} } = {}) {
+/** Piecewise straight line through points [[x, y], ...]; beyond the ends one to one. */
+export function along(points, x) {
+  if (x <= points[0][0]) return points[0][1] + x - points[0][0];
+  for (let i = 1; i < points.length; i++) {
+    const [[a, b], [c, d]] = [points[i - 1], points[i]];
+    if (x <= c) return b + (x - a) / (c - a) * (d - b);
+  }
+  return points.at(-1)[1] + x - points.at(-1)[0];
+}
+
+/** Our CT files keep grey tones from 0 to 255; tones = [[HU, tone], ...]. The Hounsfield units of each tone: */
+const units = tones => { const back = tones.map(([hu, tone]) => [tone, hu]); return Float32Array.from({ length: 256 }, (_, v) => along(back, v)); };
+/** Grey on the screen (0 to 255) for each stored tone. */
+export const greys = (tones, { level, width }) => Uint8ClampedArray.from(units(tones), hu => Math.round((hu - level + width / 2) / width * 255));
+
+/** Read a file of known size and tell how far it is. */
+export async function readFile(response, size, onProgress = () => {}) {
+  const out = new Uint8Array(size), reader = response.body.getReader();
+  let n = 0;
+  for (let part; !(part = await reader.read()).done; n += part.value.length) {
+    if (n + part.value.length > size) return null;
+    out.set(part.value, n);
+    onProgress((n + part.value.length) / size);
+  }
+  return n === size ? out : null;
+}
+
+/** One stored slice (WebP) as grey tones. */
+export async function unpackPicture(bytes, w, h) {
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/webp' })), c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+  c.drawImage(image, 0, 0);
+  image.close();
+  const px = c.getImageData(0, 0, w, h).data, tone = new Uint8Array(w * h);
+  for (let i = 0; i < tone.length; i++) tone[i] = px[4 * i];
+  return tone;
+}
+
+/** The named scans have airways and segments; a reading case (role "read") has lobes and the published key instead. */
+export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), onProgress = () => {}, picture = unpackPicture } = {}) {
   const get = async name => {
     const r = await fetch(`${url}/${name}`);
     if (!r.ok) throw new Error(t('This CT scan is not on this computer ({file} is missing)', { file: name }));
     return r;
   };
   const damaged = name => new Error(t('The CT scan file {file} is damaged or incomplete', { file: name }));
-  const meta = await (await get('meta.json')).json().catch(() => null);
-  if (meta?.size?.length !== 3 || meta.spacing?.length !== 3 || !Array.isArray(meta.segments) || !Array.isArray(meta.trunks)) throw damaged('meta.json');
+  const meta = await (await get('meta.json')).json().catch(() => null), reading = meta?.role === 'read';
+  if (meta?.size?.length !== 3 || meta.spacing?.length !== 3 || meta.ct?.length !== meta.size[2] + 1 || !(reading ? Array.isArray(meta.key) : Array.isArray(meta.segments) && Array.isArray(meta.trunks))) throw damaged('meta.json');
   const [nx, ny, nz] = meta.size, total = nx * ny * nz;
-  async function unpack(name, report) {
+  async function unpack(name) {
     const r = await get(name);
     const out = new Uint8Array(total);
     let n = 0;
@@ -31,23 +69,37 @@ export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), 
       for (let part; !(part = await reader.read()).done;) {
         out.set(part.value, n);
         n += part.value.length;
-        if (report) onProgress(n / total);
       }
     } catch { n = -1; }
     if (n !== total) throw damaged(name);
     return out;
   }
-  const [vol, air] = [await unpack('volume.gz', true), await unpack('airways.gz')];
-  const segments = await unpack('segments.gz').catch(() => null), seg = segments ?? new Uint8Array(total); // only needed for the colours
+  const file = await readFile(await get('ct.bin'), meta.ct[nz], f => onProgress(0.7 * f));
+  if (!file) throw damaged('ct.bin');
+  const vol = new Uint8Array(total), few = 8; // slices unpacked side by side
+  for (let k = 0; k < nz; k += few) {
+    await Promise.all(Array.from({ length: Math.min(few, nz - k) }, async (_, i) => {
+      const slice = await picture(file.subarray(meta.ct[k + i], meta.ct[k + i + 1]), nx, ny).catch(() => null);
+      if (slice?.length !== nx * ny) throw damaged('ct.bin');
+      vol.set(slice, nx * ny * (k + i));
+    }));
+    onProgress(0.7 + 0.3 * Math.min(k + few, nz) / nz);
+  }
+  const none = () => new Uint8Array(total), lobes = reading ? await unpack('lobes.gz') : null, air = reading ? none() : await unpack('airways.gz');
+  const segments = reading ? null : await unpack('segments.gz').catch(() => null), seg = segments ?? none(); // only needed for the colours
+  const hounsfield = units(meta.tones);
   const inside = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz;
 
   return {
     meta,
     hasSegments: Boolean(segments),
-    hu: (i, j, k) => vol[i + nx * (j + ny * k)] * 10 - 1050,
+    hu: (i, j, k) => hounsfield[vol[i + nx * (j + ny * k)]],
     airway: (i, j, k) => (inside(i, j, k) ? air[i + nx * (j + ny * k)] : 0),
     /** Lung segment number (1 to 18) at a point, 0 outside the lungs. Borders inside a lobe are estimates. */
     segment: (i, j, k) => (inside(i, j, k) ? seg[i + nx * (j + ny * k)] : 0),
+    /** Only on reading cases. lobe: 1 to 5, 0 outside the lungs; edge: within 2 cm of ribs or diaphragm, where plugs do not count. */
+    lobe: (i, j, k) => (lobes && inside(i, j, k) ? lobes[i + nx * (j + ny * k)] & 7 : 0),
+    edge: (i, j, k) => Boolean(lobes && inside(i, j, k) && lobes[i + nx * (j + ny * k)] & 8),
 
     slice(plane, index) {
       const p = PLANES[plane], w = meta.size[p.u], h = meta.size[p.v], step = [1, nx, nx * ny];
@@ -56,8 +108,8 @@ export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), 
       const each = f => { for (let y = 0, o = 0; y < h; y++) for (let x = 0, q = base + y * dv; x < w; x++, q += step[p.u]) f(o++, q); };
       return {
         w, h, at,
-        pixels({ level, width }) {
-          const table = Uint8ClampedArray.from({ length: 256 }, (_, v) => Math.round((v * 10 - 1050 - level + width / 2) / width * 255));
+        pixels(window) {
+          const table = greys(meta.tones, window);
           const px = new Uint8ClampedArray(w * h * 4).fill(255);
           each((o, q) => { px[4 * o] = px[4 * o + 1] = px[4 * o + 2] = table[vol[q]]; });
           return px;
@@ -70,6 +122,16 @@ export async function loadScan(url, { fetch = (...a) => globalThis.fetch(...a), 
             const c = codes[o], x = o % w, other = n => n && n !== c;
             const border = (x < w - 1 && other(codes[o + 1])) || (o < w * (h - 1) && other(codes[o + w]));
             px.set([...(seen[c] ??= colour(c)), border ? 230 : 75], 4 * o);
+          }
+          return px;
+        },
+        /** A line where the outer 2 cm begin. */
+        rim([r, g, b]) {
+          const px = new Uint8ClampedArray(w * h * 4), codes = new Uint8Array(w * h);
+          each((o, q) => { codes[o] = lobes ? lobes[q] : 0; });
+          for (let o = 0; o < codes.length; o++) if (codes[o] && !(codes[o] & 8)) {
+            const x = o % w, out = n => n & 8;
+            if ((x && out(codes[o - 1])) || (x < w - 1 && out(codes[o + 1])) || out(codes[o - w]) || out(codes[o + w])) px.set([r, g, b, 200], 4 * o);
           }
           return px;
         },

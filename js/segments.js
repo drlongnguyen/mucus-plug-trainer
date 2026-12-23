@@ -16,7 +16,7 @@ export const LOBES = [
 // Percentages: Adamczyk et al. 2013, CT virtual bronchoscopy in 100 adults, Table 4.
 export const SOURCE = { text: 'Adamczyk 2013, CT of 100 adults', url: 'https://doi.org/10.12659/PJR.883765' };
 // For B* on the right and the artery of RB7: 3D CT of 270 people; it also quotes Boyden's 48% for B*.
-const NAGASHIMA = { text: 'Nagashima 2017, 3D CT of 270 adults', url: 'https://doi.org/10.1007/s11748-017-0754-4' };
+export const NAGASHIMA = { text: 'Nagashima 2017, 3D CT of 270 adults', url: 'https://doi.org/10.1007/s11748-017-0754-4' };
 
 // neighbours: territories that share a border or face each other across a fissure.
 // mayTouch: the same, but contact differs between people.
@@ -71,13 +71,13 @@ export const SEGMENTS = [
 // ---- The large bronchi, from the trachea to the origins of the segmental bronchi. Drafted from the sources beside each entry on 2026-12-23,
 // NOT yet checked by a radiologist. "The two CT scans in this app": measured by this project along the airway on AeroPath patients 7 and 4.
 const MI = { text: 'Mi 2015, CT of 2107 adults', url: 'https://doi.org/10.1371/journal.pone.0123177' };
-const CTISUS = { text: 'CTisus, CT of the airways', url: 'https://www.ctisus.com/learning/features/mdct/mdct-syllabus-chest-row-ct' };
+export const CTISUS = { text: 'CTisus, CT of the airways', url: 'https://www.ctisus.com/learning/features/mdct/mdct-syllabus-chest-row-ct' };
 const GHAYE = { text: 'Ghaye 2001, CT of 17,500 patients', url: 'https://doi.org/10.1148/radiographics.21.1.g01ja06105' };
 const UNLU = { text: 'Unlu 2016, CT of 5790 patients', url: 'https://doi.org/10.1097/RTI.0000000000000229' };
 const SUZUKI = { text: 'Suzuki 2010, 9781 CT examinations', url: 'https://doi.org/10.1007/s11604-009-0405-5' };
 const LEE = { text: 'Lee 1994, collapse of two lobes', url: 'https://doi.org/10.2214/ajr.163.1.8010243' };
 const COLLAPSE = { text: 'Woodring 1996, lobar collapse', url: 'https://doi.org/10.1097/00005382-199621000-00003' };
-const MIDDLE = { text: 'Gudbjartsson 2012, middle lobe syndrome', url: 'https://doi.org/10.1159/000336238' };
+export const MIDDLE = { text: 'Gudbjartsson 2012, middle lobe syndrome', url: 'https://doi.org/10.1159/000336238' };
 const ZHAO = { text: 'Zhao 2009, CT of 216 left lungs', url: 'https://doi.org/10.1007/s00276-008-0404-8' };
 
 const ALONG = 'It lies almost flat, so a horizontal slice shows it lengthways, as a black tube.', ACROSS = 'It runs steeply, so a horizontal slice cuts it across: a round or oval black ring that you can follow from slice to slice.',
@@ -99,7 +99,8 @@ export const BRONCHI = [
   { id: 'intermedius', name: 'Bronchus intermedius', kind: 'central', side: 'right', from: 'right_main',
     course: 'The part between the upper lobe bronchus and the openings of the middle and lower lobe. It exists only on the right. The right pulmonary artery crosses in front of it; lung tissue of segment 6 touches its back wall.', ct: ACROSS,
     size: 'About 31 mm long and 12 mm wide.', blocked: 'The middle and lower lobes can collapse together. This is the most frequent pair of collapsed lobes in the right lung.',
-    variants: 'In about 0.1 to 0.2% of people a small extra bronchus arises from its inner wall and points to the heart (accessory cardiac bronchus). Many end blind.', sources: [MI, CTISUS, LEE, GHAYE, UNLU] },
+    variants: 'In about 0.1 to 0.2% of people a small extra bronchus arises from its inner wall and points to the heart (accessory cardiac bronchus). Many end blind.',
+    model: 'Here it is shorter than in most people: about 18 mm.', sources: [MI, CTISUS, LEE, GHAYE, UNLU] },
   { id: 'middle_lobe', name: 'Middle lobe bronchus', kind: 'lobar', lobe: 'RML', side: 'right', from: 'intermedius',
     course: 'Leaves the front wall at the lower end of the bronchus intermedius and runs forwards, outwards and down. RB6 often leaves the back wall at the same level: the two together mark this level.', ct: SLANTED,
     size: '18 to 19 mm long on the two CT scans in this app.', blocked: `${collapse('middle lobe')} When this keeps coming back or stays, it is called middle lobe syndrome; it also occurs without a visible blockage.`,
