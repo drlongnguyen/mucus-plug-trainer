@@ -19,10 +19,10 @@ export function createCut(box, { cut, onPick, onLevel }) {
   const look = () => ({ window: $('input[name=cutwindow]:checked').value, segments: $('#cutsegments').checked, vessels: $('#cutvessels').checked, airways: $('#cutairways').checked });
 
   const partName = p => (p.id && !p.sure ? t('Bronchus whose name is not confirmed on this scan') : p.id ? bronchus(p.id)?.name ? t(bronchus(p.id).name) : label(p.id) : t(p.name));
-  const segmentName = n => (sure(n) ? segmentLabel(SEGMENTS[n - 1].id) : t('Left basal segments (LS7+8, LS9, LS10): borders not confirmed on this scan'));
+  const segmentName = n => (sure(n) ? segmentLabel(SEGMENTS[n - 1].id) : t('{segment}: name not confirmed on this scan', { segment: segmentId(SEGMENTS[n - 1].id) }));
   function name(i) {
     const p = now.part[i] && meta.parts[now.part[i] - 1], n = now.seg[i];
-    if (p && (p.kind === 'artery' || p.kind === 'vein') && n) return t(p.kind === 'artery' ? 'Lung artery in {segment}' : 'Lung vein in {segment}', { segment: sure(n) ? segmentId(SEGMENTS[n - 1].id) : 'LS7-10' });
+    if (p && (p.kind === 'artery' || p.kind === 'vein') && n) return t(p.kind === 'artery' ? 'Lung artery in {segment}' : 'Lung vein in {segment}', { segment: `${segmentId(SEGMENTS[n - 1].id)}${sure(n) ? '' : '?'}` });
     return p ? partName(p) : n ? segmentName(n) : '';
   }
 
@@ -74,7 +74,8 @@ export function createCut(box, { cut, onPick, onLevel }) {
     const here = SEGMENTS.filter((s, i) => count[i + 1] * meta.spacing[0] * meta.spacing[1] > 40), of = side => here.filter(s => s.side === side).map(s => segmentId(s.id)).join(', ');
     const organs = [...new Set(meta.parts.filter((p, i) => parts.has(i + 1) && (['heart', 'aorta', 'vena'].includes(p.kind) || p.node === 'esophagus')).map(p => t(p.name)))].join(', ');
     $('#cutparts').textContent = [of('right') && t('Right lung: {list}.', { list: of('right') }), of('left') && t('Left lung: {list}.', { list: of('left') }), organs && t('Between them: {list}.', { list: organs })].filter(Boolean).join(' ');
-    $('#cutunsure').hidden = !here.some(s => !meta.confirmed.includes(s.id)) && !(chosen && !bronchus(chosen) && !meta.confirmed.includes(chosen));
+    $('#cutremark').textContent = t(meta.remark); // about LS9
+    $('#cutremark').hidden = !meta.remark || !here.some(s => s.id === 'LB9');
     box.dataset.level = mm;
     box.dataset.slice = k;
   }

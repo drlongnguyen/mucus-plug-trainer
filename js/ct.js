@@ -113,7 +113,7 @@ export function createCt({ store }) {
     outline.last = {};
     const ok = confirmed(scan).length > 0;
     panel(p(t('Scroll each view with the mouse wheel or its slider. Click to place the cross: the other two views jump to the same point. Drag to move the picture.')),
-      ok ? p(`${t('Airway names on this scan were checked by a reviewer, {date}.', { date: scan.meta.check.date })}${leftOut()}`, 'check')
+      ok ? p(`${t('Airway names on this scan were checked by a reviewer, {date}.', { date: scan.meta.check.date })}${leftOut()}${scan.meta.check.remark ? ` ${t(scan.meta.check.remark)}` : ''}`, 'check')
         : p(t('The airway names on this scan have not been checked by a radiologist yet, so the tour and the questions are locked. Until then, practise scrolling: start at the trachea and follow one airway outwards. “Show airways” draws a line around the airways, as outlined by the makers of the dataset.'), 'note'),
       scan.meta.role === 'tour' ? null : p(t('This is the test scan. It has no tour, so it shows what you can do on a new patient.'), 'note'));
   }
