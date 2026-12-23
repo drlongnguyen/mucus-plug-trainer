@@ -158,7 +158,7 @@ def main(ct_file, lobe_file, total_file, vessel_file, scan, out):
     out.mkdir(parents=True, exist_ok=True)
     (out / "ct.bin").write_bytes(b"".join(pictures))
     (out / "labels.bin").write_bytes(b"".join(labels))
-    info = {"id": meta["id"], "title": meta["title"], "source": meta["source"], "confirmed": confirmed, "size": [int(x1 - x0), int(y1 - y0), len(levels)], "spacing": [round(float(size[0]), 4), round(float(size[1]), 4), STEP],
+    info = {"id": meta["id"], "title": meta["title"], "source": meta["source"], "confirmed": confirmed, "remark": meta["check"].get("remark", ""), "size": [int(x1 - x0), int(y1 - y0), len(levels)], "spacing": [round(float(size[0]), 4), round(float(size[1]), 4), STEP],
             "lowest": float(height[0]), "tones": TONES, "ct": begins, "labels": starts, "parts": parts, "spots": spots, "best": best, "anchors": [[round(a, 1), round(b, 1)] for a, b in anchors]}
     (out / "meta.json").write_text(json.dumps(info, separators=(",", ":")))
     print(info["size"], "anchors", info["anchors"], "best", {k: round(float(height[v])) for k, v in best.items()})

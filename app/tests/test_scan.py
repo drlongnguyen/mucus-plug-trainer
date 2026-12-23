@@ -130,7 +130,14 @@ class Checks:
             j, k = np.nonzero(lung.any(0))
             outer = seg[lung.argmax(0)[j, k], j, k]
             basal = np.isin(outer, [i + 1 for i, x in enumerate(SEGS) if x[0] == side and x[2:] in ("6", "7", "8", "7+8", "9", "10")])
-            self.assertGreater((outer[basal] == SEGS.index(s) + 1).mean(), 0.1, s)
+            share = (outer[basal] == SEGS.index(s) + 1).mean()
+            if side == "L" and self.small_s9:
+                self.assertIn("LS9 is small", self.meta["check"]["remark"])
+                self.assertLess(share, 0.1, "LS9 fits the rule now: take the remark away")
+            else:
+                self.assertGreater(share, 0.1, s)
+
+    small_s9 = False
 
     def test_the_lung_map_has_no_thin_slivers(self):
         lungs = self.seg > 0
@@ -173,9 +180,10 @@ class TestScan(Checks, unittest.TestCase):
 
 class TourScan(Checks, unittest.TestCase):
     scan = "aeropath-4"
-    doubtful = ["LB7+8", "LB9", "LB10"]
+    doubtful = []  # the last three (LB7+8, LB9, LB10) were confirmed on 2026-12-23
     extra = set()
-    held = ["LB9", "LB10"]  # the radiologist was unsure about LB7+8 only
+    held = []
+    small_s9 = True  # confirmed although the map gives LS9 less than 1% of the outer side; the app says so
 
     def test_borders_between_lobes_lie_on_the_fissures(self):
         """A fissure is a thin dense line. On the other scan it is too faint for this; that one was checked by eye."""

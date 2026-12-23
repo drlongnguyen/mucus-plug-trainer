@@ -32,7 +32,9 @@ export function texts() {
   for (const b of BRONCHI) [b.name, b.course, b.ct, b.size, b.blocked, b.variants, b.model, ...b.sources.map(x => x.text)].forEach(x => add(x, b.id));
   for (const l of LOBES) add(l.name, l.id);
   for (const n of [...Object.values(ORGAN_NAMES), ...Object.values(STEM_NAMES)]) add(n, 'names');
-  for (const p of JSON.parse(read('cut/meta.json')).parts) add(p.name, 'cut');
+  const cut = JSON.parse(read('cut/meta.json'));
+  for (const p of cut.parts) add(p.name, 'cut');
+  add(cut.remark, 'cut');
   for (const scan of ['aeropath-4', 'aeropath-7']) try { for (const q of JSON.parse(read(`scans/${scan}/meta.json`)).trunks) add(q.label, scan); } catch { /* the scans are not in the public repository */ }
   return all;
 }

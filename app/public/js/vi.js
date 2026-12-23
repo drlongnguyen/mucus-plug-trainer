@@ -22,14 +22,14 @@ export const VI = {
   // ---- CT slices in Explore
   'Real CT slice': 'Lát cắt CT thật', 'Horizontal CT slice, seen from below': 'Lát cắt CT ngang, nhìn từ dưới lên', 'Level of the cut': 'Mức cắt', Top: 'Đỉnh', Base: 'Đáy',
   Picture: 'Cửa sổ', Lung: 'Nhu mô phổi', 'Soft tissue': 'Trung thất', Colour: 'Tô màu', Segments: 'Phân thuỳ', 'Vessels and heart': 'Mạch máu và tim', Airways: 'Đường thở',
-  'LS7+8, LS9 and LS10 are grey: their names are not confirmed on this scan.': 'LS7+8, LS9 và LS10 có màu xám: tên của chúng chưa được xác nhận trên phim này.',
+  'LS9 is small on this scan and hardly reaches the outer side of the lung, where it usually lies.': 'Trên phim này LS9 nhỏ và gần như không chạm tới mặt ngoài của phổi, là nơi nó thường nằm.',
   'Real CT of another person (AeroPath patient 4), seen from below: the patient’s right is on the left. The level fits the 3D model, the shapes differ. Borders between segments are estimated; vessels and organs were named by software (TotalSegmentator). Not yet checked by a radiologist.':
     'CT thật của một người khác (AeroPath bệnh nhân 4), nhìn từ dưới lên: bên phải bệnh nhân nằm ở bên trái hình. Mức cắt khớp với mô hình 3D, hình dạng thì khác. Ranh giới phân thuỳ là ước tính; mạch máu và cơ quan do phần mềm nhận diện (TotalSegmentator). Chưa được bác sĩ chẩn đoán hình ảnh kiểm tra.',
   'Loading the CT slices… {n}%': 'Đang tải các lát cắt CT… {n}%', '{mm} mm below the carina': 'Dưới carina {mm} mm', '{mm} mm above the carina': 'Trên carina {mm} mm', 'Level of the carina': 'Ngang mức carina',
   'Right lung: {list}.': 'Phổi phải: {list}.', 'Left lung: {list}.': 'Phổi trái: {list}.', 'Between them: {list}.': 'Ở giữa: {list}.',
   'Bronchus whose name is not confirmed on this scan': 'Phế quản chưa được xác nhận tên trên phim này',
-  'Left basal segments (LS7+8, LS9, LS10): borders not confirmed on this scan': 'Các phân thuỳ đáy trái (LS7+8, LS9, LS10): ranh giới chưa được xác nhận trên phim này',
-  'Lung artery in {segment}': 'Động mạch phổi trong {segment}', 'Lung vein in {segment}': 'Tĩnh mạch phổi trong {segment}', 'LS7-10': 'LS7-10',
+  '{segment}: name not confirmed on this scan': '{segment}: tên chưa được xác nhận trên phim này',
+  'Lung artery in {segment}': 'Động mạch phổi trong {segment}', 'Lung vein in {segment}': 'Tĩnh mạch phổi trong {segment}',
 
   // ---- cards
   'Click a branch or a lung segment, or choose one below. Drag to rotate, scroll to zoom. Click the background, or the same branch again, to see everything in colour.':

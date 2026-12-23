@@ -196,11 +196,13 @@ class CtTest(Browser):
         self.page.get_by_role("button", name="Next question").click()
         self.assertTrue(self.page.get_by_label("Show segments").is_disabled())
 
-    def test_the_reviewer_is_credited_only_with_their_own_doubt(self):
+    def test_the_tour_scan_names_all_18_and_tells_what_is_unusual(self):
         self.ct()
         text = self.page.locator("#ctpanel").inner_text()
-        self.assertIn("The reviewer was unsure about LB7+8", text)
-        self.assertIn("This project holds back LB9, LB10", text)
+        self.assertIn("checked by a reviewer, 2026-12-23", text)
+        self.assertNotIn("unsure", text)
+        self.assertNotIn("holds back", text)
+        self.assertIn("LS9 is small on this scan", text)
 
     def test_progress_says_which_segments_are_not_tested(self):
         self.seed_one()
@@ -215,9 +217,7 @@ class CtTest(Browser):
 
     def test_the_real_scans_are_open_after_the_check(self):
         self.ct(mode="Tour")
-        self.assertEqual(self.page.locator("#ctlist button:enabled").count(), 15)
-        for s in ("LB7+8", "LB9", "LB10"):
-            self.assertTrue(self.page.locator(f"#ctlist [data-id='{s}']").is_disabled())
+        self.assertEqual(self.page.locator("#ctlist button:enabled").count(), 18)
         self.ct("Test scan")
         text = self.page.locator("#ctpanel").inner_text()
         self.assertIn("checked by a reviewer", text)

@@ -6,7 +6,7 @@
   "text": "AeroPath dataset (CC BY 4.0)",
   "url": "https://doi.org/10.5281/zenodo.10069289"
  },
- "check": {"by": "a reviewer", "date": "2026-12-20", "confirmed": ["RB1", "RB2", "RB3", "RB4", "RB5", "RB6", "RB7", "RB8", "RB9", "RB10", "LB1+2", "LB3", "LB4", "LB5", "LB6"], "held": ["LB9", "LB10"]},
+ "check": {"by": "a reviewer", "date": "2026-12-23", "confirmed": ["RB1", "RB2", "RB3", "RB4", "RB5", "RB6", "RB7", "RB8", "RB9", "RB10", "LB1+2", "LB3", "LB4", "LB5", "LB6", "LB7+8", "LB9", "LB10"], "held": [], "remark": "LS9 is small on this scan and hardly reaches the outer side of the lung, where it usually lies."},
  "unsure": [
   "RB1",
   "RB2",

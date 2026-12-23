@@ -9,7 +9,7 @@ names.json says which branch carries which name. A name covers its branch and ev
 until another name starts. "at" is a point on that branch, in mm from the carina (+R, +A, +S).
 A trunk may be named at more than one branch. "check" stays null until an experienced reader has looked at
 the names; then it is {"by", "date", "confirmed": [...], "held": [...]}. "held" are names the reader did not
-doubt but the segment map contradicts. Only "confirmed" segments are taught and scored.
+doubt but the segment map contradicts. Only "confirmed" segments are taught and scored. "remark" (optional): what a learner should know about this scan.
 Output voxels run x to the patient's left, y to the back, z to the head.
 """
 import gzip

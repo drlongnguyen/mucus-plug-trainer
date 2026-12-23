@@ -42,6 +42,7 @@ Open **CT**, choose a scan, then **Check names**. For each of the 18 segments, m
 - The Vietnamese text was translated by Claude and has not been checked by a radiologist.
 - The coloured segments on CT come from the real scan. The lobes were found by software and follow the visible fissures, usually within a few millimetres (the fissure between the right upper and middle lobes is very faint on patient 7). The borders between segments inside a lobe are estimates: every point goes to the nearest segmental bronchus. True borders follow the veins between segments.
 - Segments shown in grey on CT have an airway name that is in doubt on that scan: the reviewer was unsure, or this project held the name back because the segment map does not fit it.
+- On patient 4 all 18 names are confirmed. The map drawn from them gives LS9 only 1.6% of both lungs (normally about 4%) and almost nothing of the outer side, where it usually lies. This may be how this patient is built, or a sign that one outer branch counted to LB7+8 belongs to LB9. The app says so.
 - The tree is one person's anatomy. Real patients vary. It shows no clear medial branch for LB7+8.
 
 ## Sources

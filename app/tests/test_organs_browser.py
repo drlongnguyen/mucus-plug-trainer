@@ -301,15 +301,16 @@ class OrgansTest(Browser):
         self.page.locator("#cutairways").check()
         self.assertGreater(self.coloured(), 0.0005)
 
-    def test_vessels_airways_and_doubtful_names_are_named_on_pointing(self):
-        self.cut(-50)
+    def test_vessels_airways_and_segments_are_named_on_pointing(self):
+        self.cut(-90)
         seen = set(self.names("#cut canvas", "#cuttip", 70))
         self.assertTrue([n for n in seen if n.startswith("Lung artery in RS")] and [n for n in seen if n.startswith("Lung vein in ")], sorted(seen))
-        self.assertTrue(seen & {"Right basal trunk", "Right lower lobe bronchus", "Middle lobe bronchus", "RB6 superior"}, sorted(seen))
-        self.assertIn("Left basal segments (LS7+8, LS9, LS10): borders not confirmed on this scan", seen)
-        self.assertTrue(self.page.locator("#cutunsure").is_visible())
+        self.assertTrue([n for n in seen if n[1:3] == "B8" or n[1:3] == "B9" or n[1:4] in ("B10", "B7 ", "B7+")], sorted(seen))
+        self.assertTrue({"LS7+8 anteromedial basal", "LS9 lateral basal", "LS10 posterior basal"} <= seen, sorted(seen))
+        self.assertFalse([n for n in seen if "not confirmed" in n])
+        self.assertIn("LS9 is small on this scan", self.page.locator("#cutremark").inner_text())
         self.level(40)
-        self.assertFalse(self.page.locator("#cutunsure").is_visible())
+        self.assertFalse(self.page.locator("#cutremark").is_visible())
 
     def test_the_cut_never_shows_the_test_scan(self):
         """Its colours and names would give away the answers of the test in the CT tab."""
