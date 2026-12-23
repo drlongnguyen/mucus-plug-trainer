@@ -112,13 +112,13 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
     slider.max = scan.meta.size[p.axis] - 1;
     slider.value = place(p, index);
 
-    const key = `${index} ${look.window} ${Boolean(look.fill)} ${look.outlineKey ?? ''}`;
+    const key = `${index} ${look.window} ${Boolean(look.fill)} ${look.outlineKey ?? ''} ${look.rim ?? ''}`;
     if (pane.drawn !== key) {
       const s = scan.slice(plane, index);
       picture.width = s.w; picture.height = s.h;
       const c = picture.getContext('2d');
       c.putImageData(new ImageData(s.pixels(WINDOWS[look.window]), s.w, s.h), 0, 0);
-      for (const px of [look.fill && s.fill(look.fill), look.outline && s.overlay(look.outline)]) if (px) {
+      for (const px of [look.fill && s.fill(look.fill), look.rim && s.rim(look.rim), look.outline && s.overlay(look.outline)]) if (px) {
         const top = new OffscreenCanvas(s.w, s.h);
         top.getContext('2d').putImageData(new ImageData(px, s.w, s.h), 0, 0);
         c.drawImage(top, 0, 0);
@@ -161,8 +161,9 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
 
   const reset = () => { for (const { view } of panes) { view.zoom = 1; view.centre = scan.meta.size.map(n => n / 2); } moveTo(cross); };
   return {
-    setScan(s) { scan = s; for (const q of panes) q.drawn = ''; cross = [...s.meta.carina]; reset(); },
-    /** window, fill (segment number → colour, or null), outline (code → colour or null) with outlineKey naming it, marks [{at, colour, text}], path [voxel] */
+    /** The cross starts at the carina, or in the middle of a reading case, which has no named airways. */
+    setScan(s) { scan = s; for (const q of panes) q.drawn = ''; cross = s.meta.carina ? [...s.meta.carina] : s.meta.size.map(n => Math.floor(n / 2)); reset(); },
+    /** window, rim (colour of the line 2 cm from ribs and diaphragm, or null), fill (segment number → colour, or null), outline (code → colour or null) with outlineKey naming it, marks [{at, colour, text}], path [voxel] */
     show(next) { look = { ...look, ...next }; draw(); },
     moveTo, reset, zoomBy,
     /** Zoom in to at least this much. */

@@ -1,5 +1,6 @@
 // The horizontal cut: real CT slices beside the 3D view, seen from below as always on CT: the patient's right on the left, front on top.
-import { SEGMENTS, beyond, bronchus, label, segmentId, segmentLabel } from './segments.js';
+import { SEGMENTS, bronchus, label, segmentId, segmentLabel } from './segments.js';
+import { artery, groupOf, inShape, nameOf, segmentsOf, sideOf, vein } from './anatomy.js';
 import { ORGAN_COLOURS, SEGMENT_COLOURS, STRUCTURE, rgb } from './colours.js';
 import { paint } from './cutdata.js';
 import { t } from './i18n.js';
@@ -7,14 +8,29 @@ import { $, upIsUp } from './dom.js';
 
 const BACK = '#14181b', CHOSEN = [255, 214, 92], AIRWAY = [120, 200, 255], UNSURE = [150, 156, 162];
 const KIND = { artery: STRUCTURE.artery, vein: STRUCTURE.vein, aorta: ORGAN_COLOURS.great_aorta, vena: ORGAN_COLOURS.great_svc, heart: ORGAN_COLOURS.heart_right_ventricle };
+// Where a chosen vessel or part of the heart is found on this CT (patient 4): parts as named in meta.json, and the level that shows it well, read from the pictures,
+// mm above the carina. The software that named the parts sees some of them as one piece only; then a note says so.
+const HEART = 'On this CT the heart is marked as one piece. The names of the four chambers were written on this slice by hand.', LUNG_VESSELS = 'On this CT the large lung vessels are marked without their single names. This slice shows the chosen one well.';
+const WHERE = {
+  artery_trunk: { mm: -14, parts: ['artery'], note: LUNG_VESSELS }, artery_right: { mm: -22, parts: ['artery'], note: LUNG_VESSELS }, artery_left: { mm: -8, parts: ['artery'], note: LUNG_VESSELS },
+  vein_right_superior: { mm: -42, parts: ['pulmonary_vein', 'vein'], note: LUNG_VESSELS }, vein_right_inferior: { mm: -64, parts: ['pulmonary_vein', 'vein'], note: LUNG_VESSELS },
+  vein_left_superior: { mm: -26, parts: ['pulmonary_vein', 'vein'], note: LUNG_VESSELS }, vein_left_inferior: { mm: -46, parts: ['pulmonary_vein', 'vein'], note: LUNG_VESSELS },
+  heart_right_atrium: { mm: -66, parts: ['heart'], note: HEART }, heart_right_ventricle: { mm: -66, parts: ['heart'], note: HEART },
+  heart_left_atrium: { mm: -66, parts: ['heart', 'atrial_appendage_left'], note: HEART }, heart_left_ventricle: { mm: -66, parts: ['heart'], note: HEART },
+  great_aorta: { mm: -8, parts: ['aorta'] }, great_brachiocephalic_artery: { mm: 44, parts: ['brachiocephalic_trunk'] }, great_left_common_carotid: { mm: 48, parts: ['common_carotid_artery_left'] },
+  great_left_subclavian: { mm: 48, parts: ['subclavian_artery_left'] }, great_svc: { mm: -8, parts: ['superior_vena_cava'] }, great_ivc: { mm: -100, parts: ['inferior_vena_cava'] },
+  great_azygos: { mm: 0, parts: [], note: 'The azygos vein is not marked on this CT. On this slice its arch is the light band on the right side of the trachea.' },
+  great_brachiocephalic_vein_right: { mm: 44, parts: ['brachiocephalic_vein_right'] }, great_brachiocephalic_vein_left: { mm: 40, parts: ['brachiocephalic_vein_left'] },
+};
+const CHAMBERS = { mm: -66, names: { heart_right_atrium: [225, 195], heart_right_ventricle: [295, 168], heart_left_atrium: [265, 252], heart_left_ventricle: [365, 215] } }; // x, y in the picture
 const number = id => SEGMENTS.findIndex(s => s.id === id) + 1;
 
-/** cut: from loadCut(). onPick(id of a segment or a large bronchus, or null), onLevel(mm above the carina of the 3D model). */
+/** cut: from loadCut(). onPick(id of a part, see anatomy.js, or null), onLevel(mm above the carina of the 3D model). */
 export function createCut(box, { cut, onPick, onLevel }) {
   const { meta } = cut, [w, h] = meta.size, canvas = $('#cut canvas'), slider = $('#cut input[type=range]'), tip = $('#cuttip'), pen = canvas.getContext('2d');
   const sure = n => meta.confirmed.includes(SEGMENTS[n - 1].id);
   const picture = new OffscreenCanvas(w, h);
-  let k = cut.fromModel(-45), now = null, chosen = null, lit = new Set(), scale = 1, left = 0, top = 0, waiting = null;
+  let k = cut.fromModel(-45), now = null, chosen = null, lit = new Set(), focus = null, scale = 1, left = 0, top = 0, waiting = null;
   slider.min = 0; slider.max = cut.count - 1; slider.dataset.lowest = meta.lowest;
   const look = () => ({ window: $('input[name=cutwindow]:checked').value, segments: $('#cutsegments').checked, vessels: $('#cutvessels').checked, airways: $('#cutairways').checked });
 
@@ -32,6 +48,7 @@ export function createCut(box, { cut, onPick, onLevel }) {
     const px = paint(now, meta.tones, { window: v.window,
       segment: n => (chosen ? lit.has(SEGMENTS[n - 1].id) : v.segments) ? { colour: sure(n) ? rgb(SEGMENT_COLOURS[SEGMENTS[n - 1].id]) : UNSURE, strength: 0.3 } : null,
       colour: c => { const hex = v.vessels && KIND[meta.parts[c - 1].kind]; return hex ? { colour: rgb(hex), strength: 0.55 } : null; },
+      focus,
       ring: c => { const p = meta.parts[c - 1]; return p.kind !== 'bronchus' ? null : p.id && p.id === chosen ? { colour: CHOSEN, strength: 1, wide: true } : v.airways ? { colour: AIRWAY, strength: 0.6 } : null; } });
     picture.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
     draw();
@@ -54,6 +71,7 @@ export function createCut(box, { cut, onPick, onLevel }) {
       const { id } = SEGMENTS[n - 1];
       if (chosen ? lit.has(id) : v.segments) write(sure(n) ? segmentId(id) : `${segmentId(id)}?`, left + (x + 0.5) * scale, top + (y + 0.5) * scale, 'bold 13px');
     }
+    if (now && groupOf(chosen) === 'heart' && Math.abs(cut.level(now.k) - CHAMBERS.mm) < 4) for (const [id, [x, y]] of Object.entries(CHAMBERS.names)) write(nameOf(id), left + x * scale, top + y * scale, `${id === chosen ? 'bold 14px' : '12px'}`, id === chosen ? '#ffd65c' : '#ffffff');
     for (const [text, x, y] of [['R', 12, H / 2], ['L', W - 12, H / 2], [t('Front'), W / 2, 11], [t('Back'), W / 2, H - 11]]) write(text, x, y, '650 14px', '#a5afb6');
   }
   function write(text, x, y, font, ink = '#ffffff') {
@@ -113,7 +131,9 @@ export function createCut(box, { cut, onPick, onLevel }) {
   canvas.onpointerleave = () => { tip.hidden = true; };
   canvas.onclick = e => {
     const i = at(e), p = i >= 0 && now.part[i] && meta.parts[now.part[i] - 1], n = i >= 0 && now.seg[i];
+    const own = p && look().vessels && (Object.keys(WHERE).find(i => WHERE[i].parts.includes(p.node) && !WHERE[i].note) ?? (n && { artery, vein }[p.kind]?.(SEGMENTS[n - 1].id)));
     if (p?.id && p.sure) onPick(p.id);
+    else if (own && groupOf(own)) onPick(own); // a coloured vessel
     else if (n) onPick(SEGMENTS[n - 1].id);
     else if (!p) onPick(null);
   };
@@ -131,14 +151,31 @@ export function createCut(box, { cut, onPick, onLevel }) {
 
   return {
     ready: go(k),
-    /** Mark a segment, or a large bronchus with all it supplies, or nothing. If it is not on this slice, go to one that shows it well. */
+    /** Mark a part: a bronchus with all it supplies, a segment, lobe or lung, a vessel, a part of the heart, or nothing. If it is not on this slice, go to one that shows it well. */
     async show(id) {
-      const other = id !== chosen;
+      const other = id !== chosen, where = WHERE[id], g = id && groupOf(id), vessel = g === 'artery' || g === 'vein';
       chosen = id;
-      lit = new Set(id ? [id, ...(bronchus(id) ? beyond(id) : [])] : []);
+      lit = new Set(id && !where ? segmentsOf(id) : []);
+      focus = !where && !vessel ? null : (() => {
+        const codes = new Set(meta.parts.flatMap((p, i) => ((where ? where.parts.includes(p.node) : p.kind === g) ? [i + 1] : []))), numbers = new Set((where ? [] : [...lit]).map(number));
+        const side = g === 'vein' && where ? sideOf(id) : '', middle = cut.midline, ofSide = (n, x) => (n && sideOf(id) ? SEGMENTS[n - 1].side === sideOf(id) : !side || (side === 'right' ? x < middle : x > middle)); // the left atrium lies between the veins of the two sides
+        const strong = {};
+        return (code, n, x) => {
+          if (!codes.has(code) || !(where ? ofSide(n, x) && (n === 0 || id !== 'artery_trunk') : numbers.has(n))) return null;
+          return (strong[code] ??= { colour: rgb(KIND[meta.parts[code - 1].kind]), strength: 0.8 });
+        };
+      })();
+      $('#cutnote').textContent = where?.note ? t(where.note) : '';
+      $('#cutnote').hidden = !where?.note;
       if (other && id && now) {
-        const own = bronchus(id) ? meta.parts.findIndex(p => p.id === id) + 1 : number(id), field = bronchus(id) ? now.part : now.seg;
-        if (id in meta.best && !field.includes(own)) await go(meta.best[id]);
+        if (where) {
+          const seen = !where.note && where.parts.some(n => now.part.includes(meta.parts.findIndex(p => p.node === n) + 1));
+          if (!seen) await go((where.mm - meta.lowest) / meta.spacing[2]);
+        } else {
+          const at = bronchus(id) || g === 'lobe' || g === 'lung' ? inShape(id, 'bronchi') : [...lit][0], own = bronchus(at) ? meta.parts.findIndex(p => p.id === at) + 1 : number(at);
+          const there = vessel ? now.part.reduce((sum, p, i) => sum + (focus(p, now.seg[i], 0) ? 1 : 0), 0) > 12 : g === 'lobe' || g === 'lung' ? [...lit].some(s => now.seg.includes(number(s))) : (bronchus(at) ? now.part : now.seg).includes(own);
+          if (at in meta.best && !there) await go(meta.best[at]);
+        }
       }
       render();
       describe();

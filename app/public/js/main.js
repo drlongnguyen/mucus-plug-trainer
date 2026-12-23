@@ -1,4 +1,6 @@
-import { SEGMENTS, LOBES, TEXT_CHECKED, beyond, branches, bronchus, byId, label, segmentId, segmentLabel, siblings, vesselLabel, wayBack } from './segments.js';
+import { SEGMENTS, label } from './segments.js';
+import { groupOf, inShape, nameOf, related, segmentsOf, sideOf } from './anatomy.js';
+import { cardOf, drawList } from './cards.js';
 import { pickNext, makeAnswer, stats } from './quiz.js';
 import { createStore, browserFetch } from './store.js';
 import { createScene } from './scene.js';
@@ -6,6 +8,7 @@ import { loadCut } from './cutdata.js';
 import { createCut } from './cutview.js';
 import { createCt, SCANS } from './ct.js';
 import { ctStats } from './ctquiz.js';
+import { CASES, readingStats } from './readquiz.js';
 import { $, el, segmentButtons } from './dom.js';
 import { LANGUAGES, lang, phrase, setLanguage, t, translatePage } from './i18n.js';
 
@@ -21,51 +24,41 @@ const store = createStore({ onChange: showUnsaved, ...(online && { fetch: browse
   getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }) }) });
 const choice = name => $(`input[name=${name}]:checked`).value;
 
-// ---- Explore. `selected` is a segment (RB4) or a large bronchus (middle_lobe).
-const nameOf = id => (bronchus(id) ? t(bronchus(id).name) : label(id));
+// ---- Explore. `selected` is one part, see anatomy.js: a bronchus (RB4, middle_lobe), lung, lobe or lung segment (RS4), vessel, or part of the heart.
 const toggle = id => select(id === selected ? null : id);
-const links = (id, ids, text) => el('dd', { id, className: 'near' }, ...ids.map(n => el('button', { textContent: text(n), onclick: () => select(n) })));
-const row = (title, text) => (text ? [el('dt', { textContent: t(title) }), el('dd', { textContent: t(text) })] : []);
-const arises = (from, how) => (from ? [el('dt', { textContent: t('Arises from') }), el('dd', { id: 'from', className: 'near' }, el('button', { textContent: nameOf(from), onclick: () => select(from) }), how ? el('span', { textContent: t(how) }) : '')] : []);
-const footnotes = (title, sources) => [el('p', { className: 'check' }, `${t(title)}: `, ...sources.flatMap((x, i) => [i ? '; ' : '', el('a', { href: x.url, target: '_blank', rel: 'noopener', textContent: t(x.text) })]), '.'),
-  el('p', { className: 'check', textContent: TEXT_CHECKED ? t('Text checked by {who}.', { who: TEXT_CHECKED }) : t('Draft text, not yet checked by a radiologist.') })];
+const SWITCH = { artery: '#arteries', vein: '#veins', heart: '#heart', great: '#great' };
 
 function select(id) {
   selected = id;
-  const side = id && (bronchus(id) ?? byId(id)).side;
-  if (id && view && view.side !== 'both' && view.side !== side) { $(`input[name=side][value=${side || 'both'}]`).checked = true; setSide(); }
-  for (const b of $('#list').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === id);
-  if (!id) {
-    $('#card').replaceChildren(el('p', { className: 'hint', textContent: t('Click a branch or a lung segment, or choose one below. Drag to rotate, scroll to zoom. Click the background, or the same branch again, to see everything in colour.') }),
-      el('p', { className: 'check', textContent: t('This trainer uses the score with 18 segments: on the left, S1 and S2 count as one (S1+2), and so do S7 and S8 (S7+8). Some published scores count 20.') }));
-  } else if (bronchus(id)) {
-    const b = bronchus(id), all = beyond(id).filter(byId).map(segmentId);
-    const lobe = LOBES.find(l => l.id === b.lobe)?.name;
-    $('#card').replaceChildren(
-      el('h2', {}, el('b', { textContent: t(b.name) })),
-      el('p', { className: 'supplies', textContent: `${lobe ? `${t(lobe)}. ` : ''}${t('Supplies {what}.', { what: id === 'trachea' ? t('both lungs') : all.length > 9 ? t('the whole right lung') : id === 'left_main' ? t('the whole left lung') : all.join(', ') })}` }),
-      el('dl', {}, ...arises(b.from),
-        el('dt', { textContent: t('Divides into') }), links('into', branches(id), nameOf),
-        ...row('How it runs', b.course), ...row('On horizontal CT slices', b.ct), ...row('Usual size', b.size), ...row('If it is blocked', b.blocked),
-        ...row('Common variants', b.variants), ...row('About this 3D model', b.model)),
-      ...footnotes('Sources', b.sources));
-  } else {
-    const s = byId(id);
-    const family = siblings(id);
-    $('#card').replaceChildren(
-      el('h2', {}, el('b', { textContent: s.id }), ` ${t(s.name)}`),
-      el('p', { className: 'supplies', textContent: t('Bronchus {bronchus} supplies segment {segment}.', { bronchus: s.id, segment: segmentId(s.id) }) }),
-      el('dl', {},
-        el('dt', { textContent: t('Lobe') }), el('dd', { textContent: t(LOBES.find(l => l.id === s.lobe).name) }),
-        ...arises(s.from, s.how),
-        el('dt', { textContent: t('Sibling bronchi (same parent)') }),
-        family.length ? links('siblings', family, label) : el('dd', { id: 'siblings', textContent: t('None. It arises on its own.') }),
-        el('dt', { textContent: t('Neighbouring segments (some lie across a fissure)') }),
-        links('neighbours', [...s.neighbours, ...s.mayTouch], n => segmentLabel(n) + (s.mayTouch.includes(n) ? ` ${t('(contact varies)')}` : '')),
-        ...row('Common variants', s.variants), ...row('About this 3D model', s.model)),
-      ...footnotes('Percentages', s.sources));
-  }
+  reveal(id);
+  const side = id && sideOf(id);
+  if (id && view && view.side !== 'both' && view.side !== side && !['heart', 'great'].includes(groupOf(id))) { $(`input[name=side][value=${side || 'both'}]`).checked = true; setSide(); }
+  const card = $('#card');
+  card.replaceChildren(...cardOf(id, select));
+  if (id && card.getBoundingClientRect().top < Math.max($('aside').getBoundingClientRect().top, 0)) card.scrollIntoView(); // chosen further down in the list
+  press();
   paint();
+}
+
+/** A bronchus is shown with the bronchi, a lung segment with the lungs; a vessel or a part of the heart is switched on. */
+function reveal(id) {
+  const g = id && groupOf(id), shape = { bronchus: 'bronchi', segment: 'lungs', lobe: 'lungs', lung: 'lungs' }[g];
+  if (shape && choice('shape') !== shape) { $(`input[name=shape][value=${shape}]`).checked = true; setShape(); }
+  if (SWITCH[g] && !$(SWITCH[g]).checked) { $(SWITCH[g]).checked = true; (g === 'artery' || g === 'vein' ? setVessels : setOrgans)(); }
+}
+
+const press = () => { for (const b of $('#list').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === selected); };
+function list() {
+  drawList($('#list'), { shape: view?.shape ?? 'bronchi', kinds: Object.keys(SWITCH).filter(k => $(SWITCH[k]).checked) }, toggle);
+  press();
+}
+/** What was chosen is no longer shown: go to the segment it belongs to, or to nothing. */
+function follow() {
+  if (tab !== 'explore') return;
+  const g = selected && groupOf(selected), hidden = SWITCH[g] && !$(SWITCH[g]).checked, own = hidden && segmentsOf(selected);
+  const now = inShape(hidden ? (own.length === 1 ? own[0] : null) : selected, view.shape);
+  list();
+  if (now !== selected) select(now);
 }
 
 // ---- Quiz
@@ -126,6 +119,7 @@ function showProgress() {
   const next = ready ? t('Target reached. You are ready for stage 2, tracing airways on CT.')
     : left > 0 ? t(left === 1 ? '{n} more question with “All 18” to complete the set.' : '{n} more questions with “All 18” to complete the set.', { n: left })
       : [t('Keep going.'), anyWeak && t('The segments marked below need the most practice.')].filter(Boolean).join(' ');
+  const cases = readingStats(store.history);
   const done = onCt.ready ? ` ${t(onCt.of === SEGMENTS.length ? 'Target reached.' : 'All that can be tested on this scan.')}` : '';
   box.replaceChildren(
     title('Stage 1: last 40 questions'), ...notes,
@@ -143,7 +137,12 @@ function showProgress() {
     ...(onCt.of ? [el('p', { className: 'score' }, el('b', { textContent: t('{n} of {all}', { n: onCt.count, all: onCt.of }) }), ` ${t('segments found without labels.')}${done}`),
       ...(onCt.of < SEGMENTS.length ? [note(t('{list} are not tested, because their names are in doubt on this scan.', { list: SEGMENTS.map(s => s.id).filter(id => !(id in onCt.located)).join(', ') }))] : []),
       el('p', { className: 'chips' }, ...Object.entries(onCt.located).map(([id, ok]) => el('span', { className: { true: 'right', false: 'wrong' }[ok] ?? '', textContent: id })))]
-      : [el('p', { textContent: t(testNames ? 'Locked until a radiologist has checked the airway names on the test scan.' : 'The test scan is not available here.') })]));
+      : [el('p', { textContent: t(testNames ? 'Locked until a radiologist has checked the airway names on the test scan.' : 'The test scan is not available here.') })]),
+    title('Reading cases: mucus plugs, first reading'),
+    ...(cases.read ? [el('p', { className: 'score' }, el('b', { textContent: t('{n} of {all}', { n: cases.read, all: CASES.length }) }), ` ${t('cases read.')}`),
+      el('p', { textContent: t('Plugs found: {found} of {of}. Marks that are not in the key: {extra}. Cases without a mistake: {clean}.', cases) }),
+      el('p', { className: 'chips', id: 'casechips' }, ...CASES.map((id, i) => { const a = cases.first.get(id); return el('span', { className: !a ? '' : a.found === a.of && !a.extra ? 'right' : 'wrong', textContent: String(i + 1), title: a ? t('Read: {found} of {of} plugs found', a) : t('not tried') }); }))]
+      : [el('p', { textContent: t('No case read yet. Open CT, then “Reading cases”.') })]));
 }
 
 // ---- shared
@@ -151,9 +150,7 @@ function paint() {
   if (!view) return;
   if (tab === 'explore') cut?.show(selected);
   if (tab === 'explore') {
-    // the way back to the trachea keeps its colours; behind a large bronchus also everything it supplies
-    view.show({ colours: 'lobe', fade: Boolean(selected), keep: new Set(selected ? [...wayBack(selected), ...(bronchus(selected) ? beyond(selected) : [])] : []),
-      marks: selected ? [{ id: selected, colour: CHOSEN, text: view.shape === 'lungs' && byId(selected) ? segmentLabel(selected) : nameOf(selected) }] : [] });
+    view.show({ colours: 'lobe', fade: Boolean(selected), keep: selected ? related(selected) : new Set(), marks: selected ? [{ id: selected, colour: CHOSEN, text: nameOf(selected) }] : [] });
   } else if (tab === 'quiz') {
     const marks = [];
     if (quiz.answered) {
@@ -180,11 +177,13 @@ async function setShape() {
     console.warn(e);
     say(t('The 3D lungs could not be loaded. The bronchi still work.'));
     $('input[name=shape][value=bronchi]').checked = true;
+    follow();
     return;
   }
   $('#shapenote').hidden = $('#seethrough').hidden = $('#sides').hidden = view.shape !== 'lungs';
   setSide();
   $('#view').dataset.shape = $('#explore').dataset.shape = view.shape;
+  follow();
   paint();
 }
 
@@ -214,7 +213,7 @@ function adding(boxes, name, apply, then) {
       console.warn(e);
       say(t(`The ${name} could not be loaded. Everything else still works.`));
       for (const b in boxes) $(b).checked = false;
-      return;
+      kinds.length = 0;
     }
     then(kinds);
   };
@@ -222,10 +221,12 @@ function adding(boxes, name, apply, then) {
 const setVessels = adding({ '#arteries': 'artery', '#veins': 'vein' }, 'vessels', (...a) => view.setVessels(...a), kinds => {
   $('#view').dataset.vessels = $('#explore').dataset.vessels = kinds.join(' ');
   $('#legend').hidden = !kinds.length;
+  follow();
 });
 const setOrgans = adding({ '#heart': 'heart', '#great': 'great' }, 'heart', (...a) => view.setOrgans(...a), kinds => {
   $('#view').dataset.organs = kinds.join(' ');
   $('#organnote').hidden = !kinds.includes('heart');
+  follow();
 });
 const setCut = adding({ '#cutting': 'cut' }, 'CT slices', async (kinds, current) => {
   if (!kinds.length || cut) return;
@@ -234,8 +235,9 @@ const setCut = adding({ '#cutting': 'cut' }, 'CT slices', async (kinds, current)
   const data = await loadCut('cut', { onProgress: f => { if (current()) $('#shapeproblem').textContent = t('Loading the CT slices… {n}%', { n: Math.round(100 * f) }); } });
   if (!current()) return;
   $('#cut').hidden = false; // it needs a size before it can draw
-  cut = createCut($('#cut'), { cut: data, onPick: id => (id ? toggle(id) : select(null)), onLevel: y => view.setLevel(y) });
+  cut = createCut($('#cut'), { cut: data, onPick: id => (id ? toggle(inShape(id, view.shape)) : select(null)), onLevel: y => view.setLevel(y) });
 }, kinds => {
+  if (!cut) return;
   $('#cut').hidden = !kinds.length;
   view.setLevel(kinds.length ? cut.level() : null);
   if (kinds.length) cut.show(selected);
@@ -266,14 +268,14 @@ setInterval(() => { if (store.unsaved) store.retry(); }, 5000);
 addEventListener('beforeunload', e => { if (store.unsaved) e.preventDefault(); });
 
 function onPick(hit) {
-  if (tab === 'explore') { // a shared vein: each click goes to the other of its two segments
-    if (hit.large) toggle(hit.large);
-    else if (hit.kind !== 'trunk') select((hit.vessel && hit.ids.find(id => id !== selected)) || (hit.id ?? null));
+  if (tab === 'explore') {
+    const id = hit.key && inShape(hit.key, view.shape);
+    if (id || !hit.key) toggle(id ?? null); // the trachea belongs to no lung
     return;
   }
   if (choice('mode') !== 'find' || quiz.answered) return;
   if (hit.kind === 'segment') answer(hit.id);
-  else if (hit.kind === 'trunk') $('#feedback').replaceChildren(el('p', { textContent: t('That is part of: {name}. Go further out, to a segmental branch.', { name: t(hit.name) }) }));
+  else if (hit.kind === 'trunk') $('#feedback').replaceChildren(el('p', { textContent: t('That is part of: {name}. Go further out, to a segmental branch.', { name: nameOf(hit.key) }) }));
   else $('#feedback').replaceChildren(el('p', { textContent: t('No branch there. Rotate or zoom if you need to, then click a segmental branch.') }));
 }
 
@@ -281,7 +283,7 @@ function onHover(hit, e) {
   const tip = $('#tip');
   tip.hidden = tab !== 'explore' || !hit || hit.kind === 'none';
   if (tip.hidden) return;
-  tip.textContent = hit.vessel && hit.kind === 'segment' ? vesselLabel(hit.ids, hit.vessel) : hit.kind === 'segment' ? (view.shape === 'lungs' ? segmentLabel : label)(hit.id) : t(hit.name);
+  tip.textContent = nameOf(hit.key);
   const r = $('#view').getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
   tip.style.left = `${Math.min(x + 14, r.width - tip.offsetWidth - 6)}px`;
@@ -318,10 +320,10 @@ async function start() {
   $('#seethrough input').oninput = e => view?.setSeeThrough(Number(e.target.value));
   $('#next').onclick = ask;
   if (online) $('footer').append(` ${t('Your quiz answers are saved only in this browser.')}`);
-  segmentButtons($('#list'), 'all', toggle, { large: true });
   languages();
   const back = comeBack();
-  select(back.selected ?? null);
+  select(groupOf(back.selected) ? back.selected : null);
+  list();
   try {
     await store.load();
     view = await createScene($('#view'), { onPick, onHover });

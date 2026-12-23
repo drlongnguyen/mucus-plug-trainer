@@ -1,0 +1,16 @@
+{
+ "read-example": {"patient": "LIDC-IDRI-0428", "marks": "LIDC-IDRI-0428_3000686"},
+ "read-01": {"patient": "LIDC-IDRI-0487", "marks": null},
+ "read-02": {"patient": "LIDC-IDRI-0825", "marks": null},
+ "read-03": {"patient": "LIDC-IDRI-0801", "marks": null},
+ "read-04": {"patient": "LIDC-IDRI-0524", "marks": null},
+ "read-05": {"patient": "LIDC-IDRI-0318", "marks": null},
+ "read-06": {"patient": "LIDC-IDRI-0717", "marks": "LIDC-IDRI-0717_1644"},
+ "read-07": {"patient": "LIDC-IDRI-0814", "marks": "LIDC-IDRI-0814_30066"},
+ "read-08": {"patient": "LIDC-IDRI-0513", "marks": null},
+ "read-09": {"patient": "LIDC-IDRI-0441", "marks": "LIDC-IDRI-0441_4063"},
+ "read-10": {"patient": "LIDC-IDRI-0808", "marks": "LIDC-IDRI-0808_3000681"},
+ "read-11": {"patient": "LIDC-IDRI-0445", "marks": null},
+ "read-12": {"patient": "LIDC-IDRI-0345", "marks": null},
+ "read-13": {"patient": "LIDC-IDRI-0525", "marks": "LIDC-IDRI-0525_2016"}
+}

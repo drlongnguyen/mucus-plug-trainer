@@ -47,22 +47,23 @@ TURNED = {"RB7": ("trunk_right", (-0.09, -0.94, 0.34))}
 BEND = 16.0  # mm: the turn is spread over this length, so that the bronchus has no kink
 
 # The source draws each side from the main bronchus to the base as one tube with its side branches. The app shows main, lobar and basal bronchi
-# one by one, so these tubes are divided; nothing is added or moved. Where a bronchus ends is a convention: here a main bronchus ends at the far
-# edge of the upper lobe opening, a lower lobe bronchus just below B6. Compared with the two CT scans in the app.
+# one by one, so these tubes are divided; nothing is added or moved. Where a bronchus ends is a convention: here a
+# lobar bronchus begins at the wall line of the central bronchus it leaves, so that no central bronchus reaches into it: the left main bronchus
+# and the bronchus intermedius end at the upper edge of the first lobar opening. A lower lobe bronchus ends just below B6.
 # (new piece, piece it is cut from, point on the cut, direction in which the new piece lies); mm in the app, x left, y up, z front.
 # Pieces called airway_* belong to that segment: the source draws the first part of these segmental bronchi on the large tube.
 PIECES = [
-    ("trunk_right_upper", "trunk_right_main", (-26.0, -6.5, 1.0), (-0.79, 0.61, 0)),
+    ("trunk_right_upper", "trunk_right_main", "lines", 1.8),
     ("airway_RB1", "trunk_right_upper", "lines", 0.6),
     ("airway_RB2", "trunk_right_upper", "lines", 2.0),
     ("airway_RB3", "trunk_right_upper", "lines", 2.0),
     ("trunk_intermedius", "trunk_right_main", (-20.5, -14.0, -1.0), (-0.45, -0.88, -0.16)),
-    ("trunk_middle_lobe", "trunk_intermedius", (-33.0, -40.0, 4.0), (-0.2, -0.15, 0.97)),
-    ("trunk_right_lower", "trunk_intermedius", (-27.5, -31.0, -4.0), (-0.3, -0.82, -0.49)),
+    ("trunk_right_lower", "trunk_intermedius", (-27.5, -29.8, -3.8), (-0.3, -0.9, -0.3)),
+    ("trunk_middle_lobe", "trunk_right_lower", (-32.5, -40.0, 0.8), (-0.12, -0.28, 0.95)),
     ("trunk_right_basal", "trunk_right_lower", (-32.2, -41.0, -5.5), (-0.41, -0.88, -0.25)),
     ("airway_RB10", "trunk_right_basal", (-42.3, -62.2, -11.3), (-0.3, -0.92, -0.25)),
-    ("trunk_left_lower", "trunk_left_main", (48.0, -36.0, -8.0), (0.15, -0.98, -0.1)),
-    ("trunk_left_upper", "trunk_left_main", (46.5, -28.0, -5.5), (0.97, 0.2, 0.1)),
+    ("trunk_left_upper", "trunk_left_main", (39.8, -28.6, -7.0), (0.72, -0.68, -0.15)),
+    ("trunk_left_lower", "trunk_left_upper", (50.0, -32.7, -7.5), (-0.25, -0.97, -0.05)),
     ("trunk_left_upper_division", "trunk_left_upper", (60.5, -19.5, 0.3), (0.35, 0.86, 0.39)),
     ("airway_LB1_2", "trunk_left_upper_division", (64.1, -10.4, 4.0), (0.1, 0.96, 0.25)),
     ("trunk_left_basal", "trunk_left_lower", (55.0, -45.0, -11.2), (0.6, -0.77, -0.2)),
@@ -70,7 +71,7 @@ PIECES = [
 ]
 # Where three branches leave together, flat cuts do not fit. There every point of the wall belongs to the nearest centre line ("lines" above;
 # the number: by how many mm it must be nearer). So each branch begins where its own centre line leaves the parent. Measured on the source.
-LINES = {"trunk_right_upper": [(-18, -8, 0), (-33.7, -7, 0.8)], "airway_RB1": [(-30.8, -6.8, 0.4), (-31.1, 0, -0.5), (-32.6, 6, -0.9)],
+LINES = {"trunk_right_main": [(-8.8, 2.3, 1.3), (-20.4, -14, -1.2), (-23.6, -22.2, -3), (-27.2, -29.9, -3.9)], "trunk_right_upper": [(-18, -8, 0), (-33.7, -7, 0.8)], "airway_RB1": [(-30.8, -6.8, 0.4), (-31.1, 0, -0.5), (-32.6, 6, -0.9)],
          "airway_RB2": [(-33.7, -7, 0.8), (-43, -5.6, -6.2)], "airway_RB3": [(-33.7, -7, 0.8), (-39.6, -8.4, 10.6)]}
 
 

@@ -16,8 +16,8 @@ FROM = {"trunk_right_main": (), "trunk_right_upper": ("RB1", "RB2", "RB3"), "tru
         "trunk_left_lower": ("LB6",), "trunk_left_basal": ("LB7_8",), **STEMS}
 # where one large bronchus goes over into the next
 JOINTS = [("trunk_right_main", "trunk_right_upper"), ("trunk_right_main", "trunk_intermedius"), ("trunk_intermedius", "trunk_right_lower"),
-          ("trunk_right_lower", "trunk_right_basal"), ("trunk_left_main", "trunk_left_upper"), ("trunk_left_main", "trunk_left_lower"),
-          ("trunk_left_upper", "trunk_left_upper_division"), ("trunk_left_lower", "trunk_left_basal"), ("trunk_intermedius", "trunk_middle_lobe")]
+          ("trunk_right_lower", "trunk_right_basal"), ("trunk_left_main", "trunk_left_upper"), ("trunk_left_upper", "trunk_left_lower"),
+          ("trunk_left_upper", "trunk_left_upper_division"), ("trunk_left_lower", "trunk_left_basal"), ("trunk_right_lower", "trunk_middle_lobe")]
 X, Y, Z = 0, 1, 2  # +X patient's left, +Y up, +Z front
 
 
@@ -86,12 +86,12 @@ class ModelTest(unittest.TestCase):
 
     def test_large_bronchi_are_as_long_as_on_ct(self):
         """From border to border. Main bronchi: 5% to 95% of 503 adults on CT (doi 10.1186/s13037-025-00450-2), left also of 2107 (doi 10.1371/journal.pone.0123177);
-        intermediate bronchus: the same 2107. Others: the two open CT scans, wide limits, because the ends are a matter of convention. The wall of the right upper lobe bronchus
-        is shorter than its centre line (16 and 17 mm on CT), which starts in the middle of the main bronchus."""
+        intermediate bronchus: the same 2107. Others: the two open CT scans, wide limits, because the ends are a matter of convention. The right upper lobe bronchus is 16 and 17 mm long there.
+        The left upper lobe bronchus is measured from the end of the main bronchus, so the width of its opening is part of the length."""
         border = {(a, b): np.mean([*(self.rim(a) & self.rim(b))], axis=0) for a, b in JOINTS}
         start = {b: p for (_, b), p in border.items()} | {"trunk_right_main": np.zeros(3), "trunk_left_main": np.zeros(3)}
         for n, to, low, high in (("right_main", "intermedius", 18, 33), ("left_main", "left_upper", 34, 62), ("intermedius", "right_lower", 16, 45), ("right_lower", "right_basal", 4, 16),
-                                 ("left_upper", "left_upper_division", 8, 20), ("left_lower", "left_basal", 8, 20), ("right_upper", None, 7, 16), ("middle_lobe", None, 12, 32),
+                                 ("left_upper", "left_upper_division", 8, 25), ("left_lower", "left_basal", 8, 20), ("right_upper", None, 9, 20), ("middle_lobe", None, 12, 32),
                                  ("left_upper_division", None, 8, 20), ("right_basal", None, 18, 36), ("left_basal", None, 18, 36)):
             way = (np.array([border[f"trunk_{n}", f"trunk_{to}"]]) if to else self.nodes[f"trunk_{n}"].vertices) - start[f"trunk_{n}"]
             length = np.percentile(np.linalg.norm(way, axis=1), 95)
@@ -118,6 +118,22 @@ class ModelTest(unittest.TestCase):
             A, B = ({tuple(p): q for p, q in zip(np.round(self.nodes[n].vertices, 4), self.nodes[n].vertex_normals)} for n in (a, b))
             for p in rim[a] & rim[b]:
                 self.assertGreater(A[p] @ B[p], 0.99, f"{a}, {b}")
+
+    def test_central_bronchi_do_not_reach_into_a_lobar_bronchus(self):
+        """A user saw it in the 3D view: the grey went over the border. No part of a central bronchus lies further from its centre line than its own wall
+        (7 to 9 mm), and it ends at the first lobar opening."""
+        right = [(-8.8, 2.3, 1.3), (-20.4, -14, -1.2), (-23.6, -22.2, -3), (-27.2, -29.9, -3.9)]
+        for n, line, region in (("trunk_right_main", right, lambda v: v[:, Y] < 0), ("trunk_intermedius", right, lambda v: v[:, Y] < 0),
+                                ("trunk_left_main", [(8, 0.2, 0.9), (15, -4.2, -1.2), (22, -13.2, -4.1), (30, -21.8, -6.7), (39.8, -28.6, -7)], lambda v: v[:, X] > 22)):
+            v = self.nodes[n].vertices
+            far = np.linalg.norm(v - trimesh.proximity.closest_point(trimesh.Trimesh(*self.ribbon(line)), v)[0], axis=1)[region(v)]
+            self.assertLess(far.max(), 9.8, n)
+
+    @staticmethod
+    def ribbon(line):
+        """A line as very thin triangles, to measure distances from it."""
+        p = np.array(line, float)
+        return np.vstack([p, p + 1e-3]), [t for i in range(len(p) - 1) for t in ((i, i + 1, i + len(p)), (i + 1, i + 1 + len(p), i + len(p)))]
 
     def test_segments_of_the_right_upper_lobe_begin_where_they_leave(self):
         """A user saw it in the 3D view: the lobar bronchus covered the first 8 to 10 mm of RB2 and RB3, and the root of RB1 was missing."""

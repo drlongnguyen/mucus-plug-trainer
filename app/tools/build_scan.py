@@ -1,7 +1,7 @@
 """Turn an open CT with an airway outline into the small files the app reads.
 
 Usage: build_scan.py <ct.nii.gz> <airways.nii.gz> <lobes.nii.gz> <names.json> <out folder>
-Needs numpy, scipy, scikit-image, nibabel, networkx. AeroPath files: https://doi.org/10.5281/zenodo.10069289
+Needs numpy, scipy, scikit-image, nibabel, networkx, pillow. AeroPath files: https://doi.org/10.5281/zenodo.10069289
 Lobes: made from the CT with lungmask (https://github.com/JoHof/lungmask), model LTRCLobes filled with R231;
 its labels are 1 left upper, 2 left lower, 3 right upper, 4 right middle, 5 right lower.
 
@@ -24,6 +24,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from airway_tree import branches, build_tree, load_mask
+from light import TONES, pack
 
 SEGMENTS = [f"RB{i}" for i in range(1, 11)] + ["LB1+2", "LB3", "LB4", "LB5", "LB6", "LB7+8", "LB9", "LB10"]
 TRUNKS = {"trachea": "Trachea", "right_main": "Right main bronchus", "right_upper": "Right upper lobe bronchus",
@@ -144,10 +145,10 @@ def main(ct_file, airway_file, lobe_file, names_file, out):
     levels = np.arange(0, hi[2] - lo[2] - 1, SLICE / size[2])
     src = np.asarray(ct.dataobj[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], dtype=np.float32)
     below, part = levels.astype(int), (levels % 1).astype(np.float32)
-    vol = np.empty((src.shape[0], src.shape[1], len(levels)), np.uint8)
+    vol = np.empty((src.shape[0], src.shape[1], len(levels)), np.int16)
     for k, (z, f) in enumerate(zip(below, part)):
         hu = src[:, :, z] * (1 - f) + src[:, :, min(z + 1, src.shape[2] - 1)] * f
-        vol[:, :, k] = np.clip(np.rint((hu + 1050) / 10), 0, 255)
+        vol[:, :, k] = np.rint(hu)
     del src
 
     inner = mask[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]][:, :, np.rint(levels).astype(int)]
@@ -213,10 +214,11 @@ def main(ct_file, airway_file, lobe_file, names_file, out):
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    for f, a in (("volume.gz", vol), ("airways.gz", air), ("segments.gz", seg)):
+    begins = pack(vol, out / "ct.bin")
+    for f, a in (("airways.gz", air), ("segments.gz", seg)):
         (out / f).write_bytes(gzip.compress(a.transpose(2, 1, 0).tobytes(), 9, mtime=0))
     meta = dict(id=names["id"], title=names["title"], role=names["role"], source=names["source"], check=names["check"],
-                size=list(vol.shape), spacing=[round(float(size[0]), 4), round(float(size[1]), 4), SLICE],
+                size=list(vol.shape), spacing=[round(float(size[0]), 4), round(float(size[1]), 4), SLICE], tones=TONES, ct=begins,
                 carina=np.round(grid(carina)[0], 1).tolist(),
                 trunks=[dict(id=t, code=code[t], label=v) for t, v in TRUNKS.items() if t == "trachea" or t in given], segments=segments)
     (out / "meta.json").write_text(json.dumps(meta, separators=(",", ":")))

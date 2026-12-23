@@ -7,6 +7,8 @@ import { makeAnswer } from './quiz.js';
 import { loadScan } from './volume.js';
 import { createCtView } from './ctview.js';
 import { confirmed, describe, judge, nextCtQuestion } from './ctquiz.js';
+import { EXAMPLE } from './readquiz.js';
+import { createReading } from './reading.js';
 
 export const SCANS = { tour: 'aeropath-4', test: 'aeropath-7' };
 const CLOSE = 3.5; // zoom at which a segmental bronchus is easy to see
@@ -15,7 +17,7 @@ const rgba = (hex, a) => [...rgb(hex), a];
 const code = id => SEGMENTS.findIndex(s => s.id === id) + 1;
 
 export function createCt({ store }) {
-  let view = null, scan = null, mode = 'scroll', loading = 0, q = null, tour = null, reading = null;
+  let view = null, scan = null, mode = 'scroll', loading = 0, q = null, tour = null, reading = null, read = null, chosenCase = EXAMPLE;
   const choice = n => $(`#ct input[name=${n}]:checked`).value;
   const segment = id => scan.meta.segments.find(s => s.id === id);
   const trunk = id => { const found = scan.meta.trunks.find(q => q.id === id); return found && t(found.label); };
@@ -23,8 +25,11 @@ export function createCt({ store }) {
   const p = (text, className = '') => el('p', { textContent: text, className }); // text: already translated
 
   async function open() {
-    const want = SCANS[choice('scan')];
+    const cases = choice('scan') === 'read', want = cases ? chosenCase : SCANS[choice('scan')];
+    $('#ctcases').hidden = !cases;
+    if (cases) (read ??= createReading({ store, onChoose: id => { chosenCase = id; open(); } })).list(want);
     if (scan?.meta.id === want) return;
+    if (scan?.meta.role === 'read') read.leave();
     const mine = ++loading;
     scan = null;
     delete $('#ct').dataset.scan;
@@ -41,8 +46,20 @@ export function createCt({ store }) {
     }
     $('#ctmessage').hidden = true;
     $('#ctbody').hidden = false;
-    view ??= createCtView($('#panes'), { onEnter: submit, onMove: c => { $('#ct').dataset.cross = JSON.stringify(c.map(v => Math.round(v * 10) / 10)); here(); } });
+    view ??= createCtView($('#panes'), { onEnter: () => (scan.meta.role === 'read' ? read.mark() : submit()), onMove: c => { $('#ct').dataset.cross = JSON.stringify(c.map(v => Math.round(v * 10) / 10)); here(); } });
     view.setScan(scan);
+    for (const [what, off] of [['#ctmodes', cases], [$('#outline').parentElement, cases], [$('#fill').parentElement, cases], [$('#rim').parentElement, !cases]]) (typeof what === 'string' ? $(what) : what).hidden = off;
+    if (cases) {
+      q = tour = reading = null;
+      delete $('#ctpanel').dataset.ask;
+      for (const id of ['#fillwhy', '#here']) $(id).hidden = true;
+      view.show({ marks: [], path: null, outline: null, outlineKey: '', fill: null });
+      read.open(scan, view);
+      $('#ct').dataset.scan = scan.meta.id;
+      return;
+    }
+    $('#rim').checked = false;
+    view.show({ rim: null });
     $('#ctsource').replaceChildren('CT: ', el('a', { href: scan.meta.source.url, target: '_blank', rel: 'noopener', textContent: scan.meta.source.text }), `, ${t('AeroPath patient {n}', { n: scan.meta.id.split('-')[1] })}.`);
     const ok = confirmed(scan).length > 0;
     for (const [value, on] of Object.entries({ tour: ok && scan.meta.role === 'tour', find: ok, name: ok })) {
@@ -82,6 +99,7 @@ export function createCt({ store }) {
   }
   /** Says which segment the cross is in. */
   function here() {
+    if (scan.meta.role === 'read') return;
     const on = !$('#fill').disabled && $('#fill').checked, n = on && view ? scan.segment(...view.cross.map(Math.round)) : 0;
     $('#here').hidden = !on;
     if (!on) return;
@@ -273,6 +291,7 @@ export function createCt({ store }) {
   for (const i of document.querySelectorAll('#ct input[name=window]')) i.onchange = () => view.show({ window: choice('window') });
   $('#outline').onchange = () => outline();
   $('#fill').onchange = segments;
+  $('#rim').onchange = () => view.show({ rim: $('#rim').checked ? [255, 214, 92] : null });
   $('#ctin').onclick = () => view.zoomBy(1.5);
   $('#ctout').onclick = () => view.zoomBy(1 / 1.5);
   $('#ctreset').onclick = () => view.reset();

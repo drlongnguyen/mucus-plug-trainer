@@ -101,6 +101,14 @@ class ServerTest(unittest.TestCase):
         for bad in (answer(mode="ct-find"), answer(scan="aeropath-4"), answer(mode="ct-name", scan="../x"), answer(mode="ct-name", scan=3)):
             self.assertEqual(self.post([bad])[0], 400, bad)
 
+    def test_a_reading_is_kept_and_a_strange_one_refused(self):
+        read = dict(id="r1", t="2026-12-23T10:00:00Z", mode="read", scan="read-03", seconds=600, of=6, found=3, extra=1, marks=[{"at": [1, 2, 3], "seg": "RB1"}, {"at": [4, 5, 6], "seg": ""}])
+        self.assertEqual(self.post([read, answer("a1")])[0], 200)
+        self.assertEqual(self.get("/api/answers")["answers"][0], read)
+        for change in ({"found": 7}, {"scan": "../x"}, {"seconds": -1}, {"seconds": 1.5}, {"extra": True}, {"marks": [{"at": [1, 2], "seg": ""}]}, {"marks": [{"at": [1, 2, 3], "seg": "RB99"}]},
+                       {"marks": "x"}, {"more": 1}):
+            self.assertEqual(self.post([{**read, "id": "r2", **change}])[0], 400, change)
+
     def test_other_websites_cannot_write_answers(self):
         self.assertEqual(self.post([answer()], ctype="text/plain")[0], 415)
         self.assertEqual(self.post([answer()], host="evil.example")[0], 403)

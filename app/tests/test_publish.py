@@ -1,4 +1,5 @@
 """The web page must contain every file the app loads, and nothing private. Runs publish.sh in a copy, without sending."""
+import json
 import re
 import shutil
 import subprocess
@@ -20,15 +21,19 @@ class PublishTest(unittest.TestCase):
             run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "t", "--allow-empty")
             shutil.copytree(ROOT / "app/public/scans", copy / "app/public/scans")
             (copy / "app/public/scans/my-own-patient").mkdir()
-            (copy / "app/public/scans/my-own-patient/volume.gz").write_text("private")
+            (copy / "app/public/scans/my-own-patient/ct.bin").write_text("private")
             run("./publish.sh", "test", "--no-push")
             page = set(run("git", "ls-tree", "-r", "--name-only", "public-pages").split("\n"))
             source = run("git", "ls-tree", "-r", "--name-only", "public-main")
-        wanted = set(re.findall(r"'([a-z]+\.(?:gz|json))'", (ROOT / "app/public/js/volume.js").read_text()))
-        self.assertGreaterEqual(len(wanted), 4)
-        for scan in re.findall(r"'(aeropath-\d+)'", (ROOT / "app/public/js/ct.js").read_text()):
-            for f in wanted:
+        wanted = set(re.findall(r"'([a-z]+\.(?:gz|json|bin))'", (ROOT / "app/public/js/volume.js").read_text()))
+        self.assertEqual(wanted, {"meta.json", "ct.bin", "airways.gz", "segments.gz", "lobes.gz"})
+        named = re.findall(r"'(aeropath-\d+)'", (ROOT / "app/public/js/ct.js").read_text())
+        cases = json.loads((ROOT / "app/tools/reading_cases.json").read_text())
+        self.assertEqual((len(named), len(cases)), (2, 14))
+        for scan in [*named, *cases]:
+            for f in wanted - ({"airways.gz", "segments.gz"} if scan in cases else {"lobes.gz"}):
                 self.assertIn(f"scans/{scan}/{f}", page)
+        self.assertFalse([f for f in page if f.startswith("scans/") and f.split("/")[1] not in [*named, *cases]])
         self.assertIn("data/lungs.glb", page)
         self.assertFalse([f for f in page if "my-own-patient" in f])
         for private in ("design.md", "plan.md", "reference.md", "publish.sh", "scans/"):

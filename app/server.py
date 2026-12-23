@@ -21,7 +21,21 @@ FIELDS = ("id", "t", "mode", "seg", "given", "correct", "scope")
 MAX_BODY = 5_000_000
 
 
+def valid_reading(a):
+    """One reading of a whole scan: {id, t, mode: "read", scan, seconds, of, found, extra, marks: [{at: [x, y, z], seg}]}"""
+    whole = lambda n, top: isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= top
+    return (set(a) == {"id", "t", "mode", "scan", "seconds", "of", "found", "extra", "marks"}
+            and isinstance(a["id"], str) and 0 < len(a["id"]) <= 80 and isinstance(a["t"], str) and 0 < len(a["t"]) <= 40
+            and isinstance(a["scan"], str) and bool(re.fullmatch(r"[a-z0-9-]{1,40}", a["scan"]))
+            and whole(a["seconds"], 10**7) and whole(a["of"], 999) and whole(a["found"], a["of"]) and whole(a["extra"], 999)
+            and isinstance(a["marks"], list) and len(a["marks"]) <= 500
+            and all(isinstance(m, dict) and set(m) == {"at", "seg"} and (m["seg"] == "" or m["seg"] in SEGMENTS)
+                    and isinstance(m["at"], list) and len(m["at"]) == 3 and all(whole(v, 5000) for v in m["at"]) for m in a["marks"]))
+
+
 def valid(a):
+    if isinstance(a, dict) and a.get("mode") == "read":
+        return valid_reading(a)
     on_ct = isinstance(a, dict) and a.get("mode") in ("ct-name", "ct-find")
     return (isinstance(a, dict) and set(a) == set(FIELDS) | ({"scan"} if on_ct else set())
             and (not on_ct or (isinstance(a["scan"], str) and bool(re.fullmatch(r"[a-z0-9-]{1,40}", a["scan"]))))

@@ -33,6 +33,14 @@ class VesselsTest(unittest.TestCase):
         cls.points = {n: m.sample(1500) for n, m in cls.vessels.items()}
         cls.air = {s: cKDTree(cls.tree[f"airway_{s}"].sample(4000)) for s in SEGS}
 
+    def test_no_crumb_floats_away_from_the_vessels(self):
+        """Seen in the app on 2026-12-23: a red speck beside the heart, 4 mm away from everything, that counted as RV2."""
+        parts = load("vessels.glb")
+        for n, m in parts.items():
+            rest = cKDTree(np.vstack([x.vertices for k, x in parts.items() if k != n]))
+            for piece in trimesh.Trimesh(m.vertices, m.faces, process=True).split(only_watertight=False):
+                self.assertFalse(piece.area < 30 and rest.query(piece.vertices)[0].min() > 2, f"{n}: {piece.area:.0f} mm2 at {piece.vertices.mean(0).round()}")
+
     def test_every_vessel_of_the_source_is_there_and_nothing_else(self):
         shared = {n for n in self.vessels if "__" in n}  # vein_RB4__RB5 runs between RS4 and RS5
         self.assertEqual({n for n in self.vessels if n.startswith("artery")}, {f"artery_{s}" for s in SEGS} - MISSING | {n for n in CENTRAL if n.startswith("artery")})

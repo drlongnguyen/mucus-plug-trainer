@@ -32,11 +32,22 @@ class LanguageTest(Browser):
 
     def test_every_card_is_translated(self):
         self.vietnamese()
-        for b in self.page.locator("#list button").all():
-            b.click()
-            text = self.page.locator("#card").inner_text()
-            for word in (" the ", " of people", "Arises", "Usual", "bronchus"):
-                self.assertNotIn(word, text)
+        for name in ("Động mạch", "Tĩnh mạch", "Tim", "Mạch máu lớn"):
+            self.page.get_by_label(name, exact=True).check()
+        self.page.wait_for_selector("#view[data-organs='heart great'][data-vessels='artery vein']", timeout=20000)
+        seen = set()
+        for shape in ("Phế quản", "Phổi"):
+            self.page.get_by_role("radio", name=shape, exact=True).check()
+            self.page.wait_for_selector(f"#view[data-shape={'lungs' if shape == 'Phổi' else 'bronchi'}]", timeout=20000)
+            for id in [b.get_attribute("data-id") for b in self.page.locator("#list button").all()]:
+                if id in seen:
+                    continue
+                seen.add(id)
+                self.page.locator(f"#list [data-id='{id}']").evaluate("b => b.click()")
+                text = self.page.locator("#card").inner_text()
+                for word in (" the ", " of people", "Arises", "Usual", "bronchus", "lobe", "segment ", "artery", "vein"):
+                    self.assertNotIn(word, text, id)
+        self.assertGreater(len(seen), 90)
         self.shot("31-vi-card")
         self.assertEqual(self.missing(), [])
 

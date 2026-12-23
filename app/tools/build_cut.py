@@ -143,6 +143,10 @@ def main(ct_file, lobe_file, total_file, vessel_file, scan, out):
         if p["node"].startswith("trunk_"):
             best[p["id"]] = int(np.argmax(tubesize[:, p_i + 1]))
 
+    # ---- the middle of the chest: where the trachea lies just above the carina. It tells right from left for vessels outside the lungs
+    windpipe = next(i for i, p in enumerate(parts, 1) if p["node"] == "trunk_trachea")
+    midline = int(round(np.mean([np.nonzero(what[y0:y1, x0:x1] == windpipe)[1].mean() for z, (_, what, _) in zip(levels - zero, made) if 2 < z < 10])))
+
     # ---- CT levels against levels of the 3D model, both in mm above the carina
     data = scan.parents[1] / "data"
     mesh = lambda f: (lambda s: {n: s.geometry[s.graph[n][1]] for n in s.graph.nodes_geometry})(trimesh.load(data / f))
@@ -159,7 +163,7 @@ def main(ct_file, lobe_file, total_file, vessel_file, scan, out):
     (out / "ct.bin").write_bytes(b"".join(pictures))
     (out / "labels.bin").write_bytes(b"".join(labels))
     info = {"id": meta["id"], "title": meta["title"], "source": meta["source"], "confirmed": confirmed, "remark": meta["check"].get("remark", ""), "size": [int(x1 - x0), int(y1 - y0), len(levels)], "spacing": [round(float(size[0]), 4), round(float(size[1]), 4), STEP],
-            "lowest": float(height[0]), "tones": TONES, "ct": begins, "labels": starts, "parts": parts, "spots": spots, "best": best, "anchors": [[round(a, 1), round(b, 1)] for a, b in anchors]}
+            "lowest": float(height[0]), "tones": TONES, "ct": begins, "labels": starts, "parts": parts, "spots": spots, "best": best, "midline": midline, "anchors": [[round(a, 1), round(b, 1)] for a, b in anchors]}
     (out / "meta.json").write_text(json.dumps(info, separators=(",", ":")))
     print(info["size"], "anchors", info["anchors"], "best", {k: round(float(height[v])) for k, v in best.items()})
     print({f.name: round(f.stat().st_size / 1e6, 2) for f in out.iterdir()}, len(parts), "parts")

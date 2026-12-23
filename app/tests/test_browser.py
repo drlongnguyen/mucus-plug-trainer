@@ -70,6 +70,10 @@ class BrowserTest(Browser):
         self.assertEqual(self.page.locator("#siblings button").all_inner_texts(), ["LB5 inferior lingular"])
         self.assertIn("LS1+2 apicoposterior", self.page.locator("#neighbours").inner_text())
         self.page.locator("#neighbours").get_by_role("button", name="LS1+2 apicoposterior").click()
+        self.page.wait_for_selector("#view[data-shape=lungs]", timeout=20000)  # a neighbour in the lung: its own card, with the lungs
+        self.assertIn("LS1+2 apicoposterior segment", self.page.locator("#card h2").inner_text())
+        self.page.get_by_role("radio", name="Bronchi", exact=True).check()
+        self.page.wait_for_selector("#view[data-shape=bronchi]")
         self.assertIn("LB1+2 apicoposterior", self.page.locator("#card h2").inner_text())
         self.page.locator("#list [data-id='RB2']").click()
         self.assertIn("RS4 lateral (contact varies)", self.page.locator("#neighbours").inner_text())
@@ -102,8 +106,11 @@ class BrowserTest(Browser):
         self.assertTrue(all(s[1] == "S" or s in ("Trachea", "Right", "Left") for s in seen), sorted(seen))
         self.shot("10-lungs")
         self.page.mouse.click(*seen["RS3"])
-        self.assertIn("RB3 anterior", self.page.locator("#card").inner_text())
-        self.page.locator("#list [data-id='RB10']").click()
+        card = self.page.locator("#card").inner_text()
+        for text in ("RS3 anterior segment", "Where it lies", "About 8% of both lungs", "Superior vena cava", "Across a fissure", "Kumeda"):
+            self.assertIn(text, card)
+        self.assertNotIn("Shares a stem", card, "that belongs to the bronchus")
+        self.page.locator("#list [data-id='RS10']").click()
         self.page.get_by_role("button", name="Back", exact=True).click()
         self.shot("11-lungs-RB10-back")
         self.page.get_by_role("radio", name="Bronchi").check()
@@ -275,7 +282,9 @@ class BrowserTest(Browser):
         self.assertTrue([s for s in seen if s in ("Pulmonary trunk", "Right pulmonary artery", "Left pulmonary artery")], sorted(seen))
         name, spot = next((s, p) for s, p in seen.items() if s.endswith("segmental artery"))
         self.page.mouse.click(*spot)
-        self.assertIn(name.split(" ")[0].replace("A", "B", 1) if name[0] == "R" else "LB", self.page.locator("#card h2").inner_text())
+        self.assertEqual(name, self.page.locator("#card h2").inner_text())
+        for text in ("Brings blood low in oxygen", "Its bronchus", "the plug ends at an open, black part"):
+            self.assertIn(text, self.page.locator("#card").inner_text())
 
     def test_cards_give_ranges_where_studies_differ(self):
         self.page.locator("#list [data-id='RB6']").click()
@@ -311,18 +320,20 @@ class BrowserTest(Browser):
                 break
         self.assertIsNotNone(spot)
         self.assertRegex(name, r"^Vein between [RL]S\S+ and [RL]S\S+ \(approximate\)$")
-        both = [w.replace("S", "B", 1) for w in (name.split(" ")[2], name.split(" ")[4])]
-        seen = []
-        for _ in both:  # each click goes to the other of the two
-            self.page.mouse.click(*spot)
-            seen.append(self.page.locator("#card h2 b").inner_text())
+        both = [name.split(" ")[2], name.split(" ")[4]]
+        self.page.mouse.click(*spot)
+        self.assertEqual(self.page.locator("#card h2").inner_text(), f"Vein between {both[0]} and {both[1]}")
+        self.shot("17-shared-vein")
+        for s in both:
+            self.assertIn(s, self.page.locator("#card dl").inner_text())
+            self.page.locator(f"#list [data-id='{s.replace('S', 'B', 1)}']").click()  # with either of the two bronchi it is lit
             self.page.wait_for_timeout(250)
             im = Image.open(io.BytesIO(self.page.screenshot())).convert("RGB")
             near = [im.getpixel((round(spot[0]) + i, round(spot[1]) + j)) for i in range(-10, 11) for j in range(-10, 11)]  # clicks beside a thin vein count
             r, g, b = max(near, key=lambda c: c[0] - c[1])
-            self.assertTrue(r > 170 and r > 1.8 * g, (seen, (r, g, b)))  # bright red, not dimmed
-        self.assertEqual(set(seen), set(both))
-        self.shot("17-shared-vein")
+            self.assertTrue(r > 170 and r > 1.8 * g, (s, (r, g, b)))  # bright red, not dimmed
+            self.page.locator(f"#list [data-id='{s.replace('S', 'B', 1)}']").click()
+            self.page.mouse.click(*spot)
 
     def test_the_quiz_never_shows_vessels(self):
         def slow(route):
@@ -362,12 +373,12 @@ class BrowserTest(Browser):
         self.page.get_by_role("radio", name="Lungs").check()
         self.page.wait_for_selector("#view[data-shape=lungs]", timeout=15000)
         all_bright, all_coloured = self.pixels()
-        self.page.locator("#list [data-id='RB3']").click()
+        self.page.locator("#list [data-id='RS3']").click()
         one_bright, one_coloured = self.pixels()
         self.assertLess(one_bright, all_bright * 0.85)
         self.assertLess(one_coloured, all_coloured * 0.5)
         self.assertGreater(one_coloured, 300)
-        self.page.locator("#list [data-id='RB3']").click()
+        self.page.locator("#list [data-id='RS3']").click()
         self.assertAlmostEqual(self.pixels()[0], all_bright, delta=1)
 
     def test_clicking_the_background_brings_all_lobes_back(self):
@@ -411,7 +422,8 @@ class BrowserTest(Browser):
                 self.page.mouse.move(x, y)
                 if tip.is_visible() and tip.inner_text() in names:
                     seen.setdefault(tip.inner_text(), []).append((x, y))
-        return {k: v[len(v) // 2] for k, v in seen.items()}
+        inside = lambda v, p: sum(abs(q[0] - p[0]) < 0.025 * box["width"] and abs(q[1] - p[1]) < 0.025 * box["height"] for q in v)  # a name also shows a few pixels beside a branch
+        return {k: max(v, key=lambda p: inside(v, p)) for k, v in seen.items()}
 
     def colour_at(self, spot):
         """Mean colour of a few pixels, the pointer elsewhere."""
@@ -453,8 +465,12 @@ class BrowserTest(Browser):
         self.assertLess(spread(after["LB3"]), 0.2, "the others lose their colour")
         self.page.get_by_role("radio", name="Lungs", exact=True).check()
         self.page.wait_for_selector("#view[data-shape=lungs]", timeout=20000)
-        self.assertEqual(self.page.locator("#view .tag.mark").all_inner_texts(), ["Right upper lobe bronchus"])
+        self.assertEqual(self.page.locator("#view .tag.mark").all_inner_texts(), ["Right upper lobe"])  # the lobe instead of its bronchus
+        self.assertIn("litres", self.page.locator("#card").inner_text())
         self.shot("29-right-upper-lobe-in-the-lungs")
+        self.page.get_by_role("radio", name="Bronchi", exact=True).check()
+        self.page.wait_for_selector("#view[data-shape=bronchi]")
+        self.assertIn("Right upper lobe bronchus", self.page.locator("#card h2").inner_text())
 
     def test_cards_lead_up_and_down_the_tree(self):
         self.page.locator("#list [data-id='RB8']").click()

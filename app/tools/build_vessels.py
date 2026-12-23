@@ -50,6 +50,23 @@ def joins(veins, centres, points):
     return found
 
 
+def without_crumbs(made):
+    """Joining can leave a crumb that touches nothing: one lay beside the heart, 4 mm away from every vessel, and counted as RV2."""
+    out = {}
+    for name, m in made.items():
+        rest = cKDTree(np.vstack([made[n].vertices for n in made if n != name]))
+        place = np.unique(m.vertices.round(4), axis=0, return_inverse=True)[1].ravel()
+        joined = trimesh.Trimesh(np.zeros((place.max() + 1, 3)), place[m.faces], process=False)
+        keep = np.ones(len(m.faces), bool)
+        for c in trimesh.graph.connected_components(joined.face_adjacency, nodes=np.arange(len(m.faces))):
+            if m.area_faces[c].sum() < 30 and len(c) < len(m.faces) / 2 and rest.query(m.vertices[np.unique(m.faces[c])])[0].min() > 2:
+                print(f"  {name}: a crumb of {m.area_faces[c].sum():.0f} mm2 left out")
+                keep[c] = False
+        used, f = np.unique(m.faces[keep], return_inverse=True)
+        out[name] = trimesh.Trimesh(m.vertices[used], f.reshape(-1, 3), vertex_normals=m.vertex_normals[used], process=False)
+    return out
+
+
 def main(folder, out):
     body = Body(folder)
     parts = segmental(body)
@@ -92,6 +109,7 @@ def main(folder, out):
         skin = np.load(Path(folder) / SKINS[kind])
         names = {chamber: chamber, **{e: n for n, p in parts.items() for e in p}}
         made |= share_out(skin["points"], skin["triangles"], skin["direction"], skin["pieces"].tolist(), skin["claim"], names, chamber)
+    made = without_crumbs(made)
     scene = trimesh.Scene()
     for name in parts:
         scene.add_geometry(made[name], node_name=name, geom_name=name)

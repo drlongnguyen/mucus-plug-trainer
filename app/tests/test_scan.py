@@ -1,10 +1,12 @@
 """Checks the built CT scans: names where anatomy says they should be, nothing mirrored, airways really air."""
 import gzip
+import io
 import json
 import unittest
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 from scipy import ndimage
 
 SCANS = Path(__file__).resolve().parents[1] / "public/scans"
@@ -18,8 +20,11 @@ class Checks:
         d = SCANS / cls.scan
         cls.meta = json.loads((d / "meta.json").read_text())
         shape = cls.meta["size"][::-1]
-        cls.vol, cls.air, cls.seg = (np.frombuffer(gzip.decompress((d / f).read_bytes()), np.uint8).reshape(shape).transpose(2, 1, 0)
-                            for f in ("volume.gz", "airways.gz", "segments.gz"))
+        cls.air, cls.seg = (np.frombuffer(gzip.decompress((d / f).read_bytes()), np.uint8).reshape(shape).transpose(2, 1, 0) for f in ("airways.gz", "segments.gz"))
+        ct, at = (d / "ct.bin").read_bytes(), cls.meta["ct"]
+        tone = np.stack([np.asarray(Image.open(io.BytesIO(ct[a:b])).convert("L")) for a, b in zip(at, at[1:])]).transpose(2, 1, 0)
+        table = np.interp(np.arange(256), [t for _, t in cls.meta["tones"]], [h for h, _ in cls.meta["tones"]])
+        cls.hu = table[tone].astype(np.int16)
         sp = np.array(cls.meta["spacing"])
         cls.pos = {s: (np.argwhere(cls.air == i + 1) * sp).mean(0) for i, s in enumerate(SEGS)}
         cls.carina = np.array(cls.meta["carina"]) * sp
@@ -38,7 +43,7 @@ class Checks:
     def test_not_mirrored(self):
         for s in SEGS:
             self.assertEqual(self.c(s, X) < self.carina[X], s[0] == "R", s)
-        heart_side = self.vol[:, :, : int(self.meta["carina"][2])] > 95  # soft tissue below the carina
+        heart_side = self.hu[:, :, : int(self.meta["carina"][2])] > -100  # soft tissue below the carina
         self.assertGreater(np.argwhere(heart_side)[:, 0].size, 0)
 
     def test_right_lung_anatomy(self):
@@ -65,7 +70,7 @@ class Checks:
             self.assertGreater(np.linalg.norm((hole - self.meta["carina"]) * sp, axis=1).min(), 25)
 
     def test_airways_contain_air(self):
-        hu = self.vol.astype(int) * 10 - 1050
+        hu = self.hu
         for s in SEGS:
             self.assertLess(np.median(hu[self.air == SEGS.index(s) + 1]), -700, s)
         self.assertLess(np.median(hu[self.air == 100]), -900, "trachea")
@@ -97,7 +102,7 @@ class Checks:
         ml = {s: (self.seg == i + 1).sum() * voxel for i, s in enumerate(SEGS)}
         self.assertTrue(all(25 < v < 600 for v in ml.values()), ml)
         self.assertEqual(set(np.unique(self.seg)), set(range(19)))
-        lung = ndimage.binary_erosion(ndimage.binary_opening(self.vol < 40, iterations=2), iterations=3)  # clearly lung: below -650 HU
+        lung = ndimage.binary_erosion(ndimage.binary_opening(self.hu < -650, iterations=2), iterations=3)  # clearly lung: below -650 HU
         lung &= ndimage.binary_dilation(self.seg > 0, iterations=3)  # not the air outside the body or in the trachea
         lung &= self.air == 0
         self.assertGreater((self.seg[lung] > 0).mean(), 0.97)
@@ -156,7 +161,7 @@ class Checks:
                 self.assertIn(f"{side}B10", self.doubtful)
 
     def test_small_enough_to_load(self):
-        self.assertLess((SCANS / self.scan / "volume.gz").stat().st_size, 60_000_000)
+        self.assertLess((SCANS / self.scan / "ct.bin").stat().st_size, 12_000_000)
 
 
 class TestScan(Checks, unittest.TestCase):
@@ -188,7 +193,7 @@ class TourScan(Checks, unittest.TestCase):
     def test_borders_between_lobes_lie_on_the_fissures(self):
         """A fissure is a thin dense line. On the other scan it is too faint for this; that one was checked by eye."""
         lobe = np.array([0, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5])[self.seg]
-        hu = ndimage.maximum_filter1d(ndimage.gaussian_filter(self.vol.astype(np.float32), 0.6) * 10 - 1050, 5, axis=2)
+        hu = ndimage.maximum_filter1d(ndimage.gaussian_filter(self.hu.astype(np.float32), 0.6), 5, axis=2)
         for upper, lower in ((1, 3), (1, 2), (4, 5)):
             e = np.argwhere((lobe[:, :, 1:] == upper) & (lobe[:, :, :-1] == lower))
             e = e[(e[:, 2] > 12) & (e[:, 2] < self.seg.shape[2] - 12)]

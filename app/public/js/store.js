@@ -1,4 +1,5 @@
 import { byId } from './segments.js';
+import { usableReading } from './readquiz.js';
 
 // Keeps the quiz history and sends answers to the local server, or to the browser when online.
 // Answers that cannot be saved wait here and are sent again later.
@@ -44,7 +45,7 @@ export function createStore({ fetch = (...a) => globalThis.fetch(...a), onChange
 }
 
 const KEY = 'mucus-plug-trainer.answers';
-const usable = a => Boolean(a && byId(a.seg) && byId(a.given) && ['name', 'find', 'ct-name', 'ct-find'].includes(a.mode) && typeof a.correct === 'boolean');
+const usable = a => usableReading(a) || Boolean(a && byId(a.seg) && byId(a.given) && ['name', 'find', 'ct-name', 'ct-find'].includes(a.mode) && typeof a.correct === 'boolean');
 
 /** Stands in for the local server when the app is a plain web page: keeps answers in this browser. */
 export function browserFetch(storage) {

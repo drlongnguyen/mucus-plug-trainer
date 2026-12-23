@@ -1,8 +1,11 @@
 // Vietnamese. Key: the English text exactly as in the app; {names} in braces stay as they are. Drafted by Claude, not yet checked by a radiologist.
+import { VI_ANATOMY } from './vi-anatomy.js';
+
 const collapse = lobe => `Toàn bộ ${lobe} có thể mất khí (xẹp thuỳ phổi).`;
 const SIDE = { Right: 'phải', Left: 'trái' };
 
 export const VI = {
+  ...VI_ANATOMY,
   // ---- page
   'Mucus Plug Trainer': 'Mucus Plug Trainer', Explore: 'Khám phá', Quiz: 'Trắc nghiệm', CT: 'CT', Progress: 'Tiến độ', Screens: 'Màn hình', Language: 'Ngôn ngữ',
   'Loading the bronchial tree…': 'Đang tải cây phế quản…', '3D bronchial tree': 'Cây phế quản 3D', 'View from': 'Hướng nhìn',
@@ -167,6 +170,26 @@ export const VI = {
   'Open “Start Trainer” again and keep this page open; they will be saved automatically.': 'Hãy mở lại “Start Trainer” và giữ trang này mở; chúng sẽ được lưu tự động.', 'Your quiz answers are saved only in this browser.': 'Câu trả lời của bạn chỉ được lưu trong trình duyệt này.',
   'The trainer could not start: {problem}. Reload the page, and use an up-to-date Chrome or Safari.': 'Không khởi động được ứng dụng: {problem}. Hãy tải lại trang và dùng Chrome hoặc Safari phiên bản mới.',
   'The trainer could not start: {problem}. Close this page, open “Start Trainer” again, and use an up-to-date Chrome or Safari.': 'Không khởi động được ứng dụng: {problem}. Hãy đóng trang này, mở lại “Start Trainer” và dùng Chrome hoặc Safari phiên bản mới.',
+
+  // ---- reading cases
+  'Reading cases': 'Ca tự đọc', 'No case read yet. Open CT, then “Reading cases”.': 'Chưa đọc ca nào. Hãy mở CT, rồi chọn “Ca tự đọc”.', 'Reading cases: mucus plugs, first reading': 'Ca tự đọc: nút nhầy, lần đọc đầu tiên', 'cases read.': 'ca đã đọc.',
+  'Plugs found: {found} of {of}. Marks that are not in the key: {extra}. Cases without a mistake: {clean}.': 'Nút nhầy tìm được: {found} trên {of}. Dấu không có trong đáp án: {extra}. Ca không có lỗi: {clean}.', 'Read: {found} of {of} plugs found': 'Đã đọc: tìm được {found} trên {of} nút nhầy',
+  '2 cm line': 'Đường 2 cm', Example: 'Ví dụ', 'Case {n}': 'Ca {n}', 'Key: {study}, plugs marked by a pulmonologist and a radiology resident.': 'Đáp án: {study}, nút nhầy do một bác sĩ hô hấp và một bác sĩ nội trú chẩn đoán hình ảnh đánh dấu.',
+  'What counts as a mucus plug?': 'Thế nào được tính là nút nhầy?', 'The airway is filled completely. A partly filled airway does not count.': 'Lòng đường thở bị lấp kín hoàn toàn. Lấp một phần thì không tính.',
+  'Scroll towards the trachea: a plug continues into the black centre of an airway. A vessel leads only to other vessels.': 'Hãy cuộn về phía khí quản: nút nhầy nối tiếp với lòng đen của một đường thở. Mạch máu thì chỉ dẫn tới mạch máu khác.',
+  'It is usually a little greyer than the vessel beside it. Cut across it is round, lengthways it looks like a tube or a branch.': 'Nút nhầy thường hơi xám hơn mạch máu bên cạnh. Cắt ngang thì tròn, cắt dọc thì giống một ống hoặc một nhánh cây.',
+  'The outer 2 cm under the ribs and the diaphragm do not count. “2 cm line” shows where they begin.': 'Vùng 2 cm ngoài cùng, sát xương sườn và cơ hoành, không tính. “Đường 2 cm” cho thấy ranh giới của vùng này.', 'Rule of the study: {rule}.': 'Quy tắc của nghiên cứu: {rule}.',
+  'Example: {n} mucus plugs, step by step': 'Ví dụ: {n} nút nhầy, xem từng bước', 'Plug {n} of {all}': 'Nút nhầy {n} trên {all}', 'Scroll up and down from here. Find the open airway that leads into the plug, and the artery beside it.': 'Hãy cuộn lên xuống từ đây. Tìm đường thở còn thông dẫn vào nút nhầy, và động mạch chạy cạnh nó.',
+  'Next plug': 'Nút tiếp theo', 'Now read a case yourself: choose a number above.': 'Bây giờ hãy tự đọc một ca: chọn một số ở phía trên.', 'Segment, only estimated: {list}': 'Phân thuỳ (chỉ ước tính): {list}', or: 'hoặc',
+  'Read the whole scan and mark every mucus plug. There may be none.': 'Hãy đọc toàn bộ phim và đánh dấu mọi nút nhầy. Có thể không có nút nào.', 'Mark a plug at the cross': 'Đánh dấu nút nhầy tại dấu chữ thập', 'Finish and compare': 'Kết thúc và so sánh', 'Which segment?': 'Phân thuỳ nào?', 'Segment of mark {n}': 'Phân thuỳ của dấu {n}',
+  'Go to': 'Tới', Delete: 'Xoá', 'Delete mark {n}': 'Xoá dấu {n}', 'The cross is outside the lungs. Click on the plug first.': 'Dấu chữ thập nằm ngoài phổi. Hãy bấm vào nút nhầy trước.', 'There is a mark here already.': 'Ở đây đã có dấu rồi.', 'This mark lies in the outer 2 cm, which do not count.': 'Dấu này nằm trong vùng 2 cm ngoài cùng, vùng này không tính.',
+  'Tick off each segment when you have followed its airways. Left: {n}.': 'Đánh dấu từng phân thuỳ sau khi đã lần theo đường thở của nó. Còn lại: {n}.', 'All 18 segments looked at.': 'Đã xem đủ 18 phân thuỳ.',
+  'You found {found} of {of} mucus plugs.': 'Bạn tìm được {found} trên {of} nút nhầy.', 'The readers of the study found no mucus plug on this scan.': 'Người đọc của nghiên cứu không thấy nút nhầy nào trên phim này.',
+  '{n} of your marks is not in the key.': '{n} dấu của bạn không có trong đáp án.', '{n} of your marks are not in the key.': '{n} dấu của bạn không có trong đáp án.', 'None of your marks is wrong.': 'Không có dấu nào của bạn sai.', 'You: {segment}.': 'Bạn: {segment}.',
+  'Found: {lobe}': 'Tìm được: {lobe}', 'Missed: {lobe}': 'Bỏ sót: {lobe}', 'Your mark {n}: not in the key': 'Dấu {n} của bạn: không có trong đáp án', missed: 'bỏ sót', found: 'tìm được', 'mark {n}': 'dấu {n}',
+  'Marks that are not in the key are mostly vessels, thick walls, partly filled airways, or plugs in the outer 2 cm. The key itself is the agreement of two readers; it is not perfect.': 'Dấu không có trong đáp án thường là mạch máu, thành phế quản dày, đường thở bị lấp một phần, hoặc nút nhầy trong vùng 2 cm ngoài cùng. Bản thân đáp án là sự đồng thuận của hai người đọc, không phải hoàn hảo.',
+  'Your score: {n} of 18 segments with a plug (group {group}).': 'Điểm của bạn: {n} trên 18 phân thuỳ có nút nhầy (nhóm {group}).', '1 to 2': '1 đến 2', '3 or more': 'từ 3 trở lên', '{n} of your marks have no segment.': '{n} dấu của bạn chưa có phân thuỳ.',
+  'Time: about {n} minutes. Scan: {scan}.': 'Thời gian: khoảng {n} phút. Phim: {scan}.', 'Next case': 'Ca tiếp theo', 'Read again': 'Đọc lại', 'Only the first reading of a case counts in Progress.': 'Trong Tiến độ chỉ tính lần đọc đầu tiên của mỗi ca.',
 
   // ---- CT tab
   Scan: 'Phim', 'Tour scan': 'Phim hướng dẫn', 'Test scan': 'Phim kiểm tra', 'What to do': 'Hoạt động', Scroll: 'Tự xem', Tour: 'Hướng dẫn', Find: 'Tìm', Name: 'Gọi tên', 'Check names': 'Kiểm tra tên', 'Show airways': 'Hiện đường thở', 'Show segments': 'Hiện phân thuỳ',

@@ -115,6 +115,114 @@ class OrgansTest(Browser):
         self.organs(True, False)
         self.assertFalse(self.page.locator("#shapeproblem").is_visible())
 
+    # ---- cards of vessels, heart and great vessels
+
+    def card(self):
+        return self.page.locator("#card").inner_text()
+
+    def choose(self, id):
+        self.page.locator(f"#list [data-id='{id}']").click()
+
+    def test_the_list_offers_what_is_shown(self):
+        ids = lambda: {b.get_attribute("data-id") for b in self.page.locator("#list button").all()}
+        self.assertFalse([i for i in ids() if i.startswith(("artery", "vein", "heart", "great"))])
+        self.organs(True, True)
+        self.page.get_by_label("Veins", exact=True).check()
+        self.page.locator("#list [data-id='vein_RB1']").wait_for(timeout=15000)
+        self.assertTrue({"heart_left_atrium", "great_azygos", "vein_left_inferior", "vein_LB9", "RB1", "trachea"} <= ids())
+        self.assertNotIn("artery_RB1", ids())
+        self.lungs()
+        self.page.locator("#list [data-id='RS1']").wait_for(timeout=5000)
+        self.assertTrue({"heart_left_atrium", "lobe_RUL", "lung_left", "LS7+8"} <= ids())
+        self.assertFalse({"RB1", "trachea"} & ids(), "no bronchi while the lungs are shown")
+
+    def test_each_part_has_a_card_of_its_own(self):
+        self.organs(True, True)
+        for kind in ("Arteries", "Veins"):
+            self.page.get_by_label(kind, exact=True).check()
+        self.page.locator("#list [data-id='vein_RB1']").wait_for(timeout=15000)
+        for id, texts in {"heart_right_atrium": ("Right atrium", "102 mL", "RS5", "Superior vena cava"), "great_aorta": ("Aorta", "you see the aorta twice", "LS1+2"), "artery_right": ("Right pulmonary artery", "bronchus intermedius", "RA3"),
+                          "vein_left_superior": ("Left superior pulmonary vein", "Left atrium", "LV3", "narrower than normal"), "artery_LB6": ("LA6 superior segmental artery", "66%", "LS6"), "vein_RB2": ("RV2 posterior segmental vein", "2 to 8%", "not beside RB2")}.items():
+            self.choose(id)
+            for x in (*texts, "On horizontal CT slices", "Sources", "not yet checked by a radiologist"):
+                self.assertIn(x, self.card(), id)
+            self.assertEqual(self.page.locator("#view .tag.mark").count(), 1, id)
+            self.assertEqual(self.page.locator("#list [aria-pressed=true]").count(), 1, id)
+            self.assertLess(self.page.locator("#card").bounding_box()["y"], 700, f"{id}: the card is in view")
+            self.shot(f"40-{id}")
+        self.assertEqual(self.errors, [])
+
+    def test_cards_lead_from_lung_to_vessel_to_heart(self):
+        """Choosing a part switches on what is needed to see it."""
+        button = lambda name: self.page.locator("#card").get_by_role("button", name=name, exact=True)
+        self.lungs()
+        self.choose("RS5")
+        button("RA5").click()
+        self.page.wait_for_selector("#view[data-vessels=artery]", timeout=15000)
+        self.assertTrue(self.page.get_by_label("Arteries", exact=True).is_checked())
+        button("Right pulmonary artery").click()
+        button("Pulmonary trunk").click()
+        button("Right ventricle").click()
+        self.page.wait_for_selector("#view[data-organs=heart]", timeout=15000)
+        self.assertIn("Right ventricle", self.page.locator("#card h2").inner_text())
+        self.assertEqual(self.page.locator("#view").get_attribute("data-shape"), "lungs")
+        button("LS3 anterior").click()
+        button("LB3 anterior").click()  # a bronchus: back to the bronchi
+        self.page.wait_for_selector("#view[data-shape=bronchi]", timeout=5000)
+        self.assertIn("LB3", self.page.locator("#card h2").inner_text())
+        self.assertEqual(self.errors, [])
+
+    def test_a_part_that_is_switched_off_is_not_chosen_any_more(self):
+        self.page.get_by_label("Arteries", exact=True).check()
+        self.page.locator("#list [data-id='artery_RB9']").wait_for(timeout=15000)
+        self.choose("artery_RB9")
+        self.page.get_by_label("Arteries", exact=True).uncheck()
+        self.page.locator("#card h2", has_text="RB9").wait_for(timeout=5000)  # its bronchus stays chosen
+        self.organs(True, False)
+        self.choose("heart_left_ventricle")
+        self.organs(False, False)
+        self.page.locator("#card", has_text="Click a branch").wait_for(timeout=5000)
+        self.assertEqual(self.page.locator("#view .tag.mark").count(), 0)
+
+    def test_a_vessel_can_be_clicked_inside_the_lungs_and_a_chamber_beside_the_chosen_one(self):
+        self.lungs()
+        self.page.get_by_label("Arteries", exact=True).check()
+        self.page.locator("#list [data-id='artery_RB9']").wait_for(timeout=15000)
+        seen, box = self.names(grid=30), self.page.locator("#view canvas").bounding_box()
+        click = lambda s: self.page.mouse.click(box["x"] + box["width"] * s[0], box["y"] + box["height"] * s[1])
+        self.assertTrue([n for n in seen if n.endswith("segmental artery")], sorted(seen))
+        self.assertIn("Left pulmonary artery", seen)
+        click(seen["Left pulmonary artery"][len(seen["Left pulmonary artery"]) // 2])
+        self.assertIn("Left pulmonary artery", self.page.locator("#card h2").inner_text())
+        self.page.get_by_label("Arteries", exact=True).uncheck()
+        self.organs(True, False)
+        self.choose("heart_right_ventricle")
+        seen = self.names(grid=30)
+        self.assertGreaterEqual(len(set(seen) & CHAMBERS), 3, sorted(seen))
+        click(seen["Left ventricle"][len(seen["Left ventricle"]) // 2])
+        self.assertIn("Left ventricle", self.page.locator("#card h2").inner_text())
+
+    def test_the_cut_marks_vessels_and_heart(self):
+        self.cut(-90)
+        self.page.locator("#cutsegments").uncheck()
+        self.organs(True, True)
+        self.page.get_by_label("Arteries", exact=True).check()
+        self.page.locator("#list [data-id='artery_right']").wait_for(timeout=15000)
+        for id, low, high, colour, note in (("artery_right", -26, -16, "blue", "without their single names"), ("great_svc", -46, 26, "blue", ""), ("heart_left_atrium", -70, -60, "red", "names of the four chambers"),
+                                            ("great_left_subclavian", 38, 84, "red", ""), ("great_azygos", -4, 4, "", "not marked on this CT")):
+            self.choose(id)
+            self.page.wait_for_timeout(400)
+            self.assertTrue(low <= int(self.page.locator("#cut").get_attribute("data-level")) <= high, id)
+            im = self.picture("#cut canvas")
+            blue, red = (sum(c[k] - max(c[j] for j in range(3) if j != k) > 25 for c in im.getdata()) for k in (2, 0))
+            self.assertEqual((blue > 40, red > 40), (colour == "blue", colour == "red"), (id, blue, red))
+            self.assertEqual(self.page.locator("#cutnote").is_visible(), bool(note), id)
+            self.assertIn(note, self.page.locator("#cutnote").inner_text())
+            self.shot(f"41-cut-{id}")
+        self.choose("great_azygos")
+        self.assertFalse(self.page.locator("#cutnote").is_visible())
+        self.assertEqual(self.errors, [])
+
     # ---- one lung at a time
 
     def test_one_lung_with_its_own_views(self):
@@ -156,10 +264,10 @@ class OrgansTest(Browser):
     def test_choosing_a_segment_of_the_hidden_lung_shows_that_lung(self):
         self.lungs()
         self.side("Right lung")
-        self.page.locator("#list [data-id='LB6']").click()
+        self.page.locator("#list [data-id='LS6']").click()
         self.page.wait_for_selector("#view[data-side=left]", timeout=5000)
         self.assertTrue(self.page.get_by_role("radio", name="Left lung", exact=True).is_checked())
-        self.page.locator("#list [data-id='LB6']").click()
+        self.page.locator("#list [data-id='LS6']").click()
         self.assertEqual(self.page.locator("#view").get_attribute("data-side"), "left")
 
     def test_bronchi_and_quiz_always_show_both_sides(self):
