@@ -1,6 +1,8 @@
 // The 18 segments of the user's mucus plug score (design document, section 4).
 // Anatomy text was drafted by Claude, revised after a colleague's comments on 2026-12-20 and compared with
 // published CT studies. It is NOT yet checked by a radiologist. When it has been checked, set TEXT_CHECKED to e.g. 'Dr Name, 2027-01-15'.
+import { t } from './i18n.js';
+
 export const TEXT_CHECKED = null;
 
 export const LOBES = [
@@ -156,9 +158,6 @@ export const ORGAN_NAMES = { heart_right_atrium: 'Right atrium', heart_right_ven
   great_aorta: 'Aorta', great_brachiocephalic_artery: 'Brachiocephalic artery', great_left_common_carotid: 'Left common carotid artery', great_left_subclavian: 'Left subclavian artery',
   great_svc: 'Superior vena cava', great_ivc: 'Inferior vena cava', great_azygos: 'Azygos vein',
   great_brachiocephalic_vein_right: 'Right brachiocephalic vein', great_brachiocephalic_vein_left: 'Left brachiocephalic vein' };
-// Heart and vessels are cut out of four closed surfaces, one for each circulation. A single part is open where the next one begins.
-export const SYSTEMS = { bodyVeins: /^(heart_right_atrium|great_(svc|ivc|azygos|brachiocephalic_vein.*))$/, lungArteries: /^(heart_right_ventricle|artery_.*)$/,
-  lungVeins: /^(heart_left_atrium|vein_.*)$/, aorta: /^(heart_left_ventricle|great_(aorta|brachiocephalic_artery|left_.*))$/ };
 // Names of the large bronchi and central vessels, which belong to no single segment
 export const STEM_NAMES = { ...Object.fromEntries(BRONCHI.map(b => [`trunk_${b.id}`, b.name])),
   artery_trunk: 'Pulmonary trunk', artery_right: 'Right pulmonary artery', artery_left: 'Left pulmonary artery',
@@ -169,8 +168,8 @@ const index = new Map(SEGMENTS.map(s => [s.id, s]));
 export const byId = id => index.get(id);
 export const nodeId = id => id.replace('+', '_');
 export const segmentId = id => id.replace('B', 'S');
-export const label = id => `${id} ${byId(id).name}`;
+export const label = id => `${id} ${t(byId(id).name)}`;
 /** RA3 anterior segmental artery, RV3 anterior segmental vein */
-export const vesselLabel = (ids, kind) => ids.length > 1 ? `Vein between ${ids.map(segmentId).join(' and ')} (approximate)` : one(ids[0], kind);
-const one = (id, kind) => `${id.replace('B', kind === 'artery' ? 'A' : 'V')} ${byId(id).name} segmental ${kind}`;
-export const segmentLabel = id => `${segmentId(id)} ${byId(id).name}`;
+export const vesselLabel = (ids, kind) => ids.length > 1 ? t('Vein between {a} and {b} (approximate)', { a: segmentId(ids[0]), b: segmentId(ids[1]) }) : one(ids[0], kind);
+const one = (id, kind) => t(kind === 'artery' ? '{code} {name} segmental artery' : '{code} {name} segmental vein', { code: id.replace('B', kind === 'artery' ? 'A' : 'V'), name: t(byId(id).name) });
+export const segmentLabel = id => `${segmentId(id)} ${t(byId(id).name)}`;

@@ -1,6 +1,7 @@
 // Three linked CT slices on canvases: scroll, pan, zoom, place the cross, draw marks.
 import { PLANES, WINDOWS, scale, toScreen, toVoxel } from './volume.js';
 import { el } from './dom.js';
+import { t } from './i18n.js';
 
 const CLICK_MOVE = 5;      // pixels; more than this is a pan, not a click
 const WHEEL_STEP = 30;     // wheel distance for one slice
@@ -10,11 +11,11 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
   let scan = null, cross = [0, 0, 0], look = { window: 'lung', outline: null, fill: null, marks: [], path: null }, queued = false;
   const panes = Object.entries(PLANES).map(([plane, p]) => {
     const canvas = el('canvas', { tabIndex: 0 });
-    canvas.setAttribute('aria-label', `${p.label} slice. Arrow keys scroll.`);
+    canvas.setAttribute('aria-label', t(`${p.label} slice. Arrow keys scroll.`));
     const slider = el('input', { type: 'range', min: 0, step: 1 });
-    slider.setAttribute('aria-label', `${p.label} slice number`);
-    const node = el('div', { className: 'pane' }, canvas, el('span', { className: 'plane', textContent: p.label }),
-      ...p.sides.map((t, i) => el('span', { className: `edge e${i}`, textContent: t })), slider);
+    slider.setAttribute('aria-label', t(`${p.label} slice number`));
+    const node = el('div', { className: 'pane' }, canvas, el('span', { className: 'plane', textContent: t(p.label) }),
+      ...p.sides.map((edge, i) => el('span', { className: `edge e${i}`, textContent: edge })), slider);
     node.dataset.plane = plane;
     box.append(node);
     const pane = { plane, p, canvas, slider, view: { w: 1, h: 1, zoom: 1, centre: [0, 0, 0] }, picture: document.createElement('canvas'), drawn: '' };
