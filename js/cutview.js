@@ -3,7 +3,7 @@ import { SEGMENTS, beyond, bronchus, label, segmentId, segmentLabel } from './se
 import { ORGAN_COLOURS, SEGMENT_COLOURS, STRUCTURE, rgb } from './colours.js';
 import { paint } from './cutdata.js';
 import { t } from './i18n.js';
-import { $ } from './dom.js';
+import { $, upIsUp } from './dom.js';
 
 const BACK = '#14181b', CHOSEN = [255, 214, 92], AIRWAY = [120, 200, 255], UNSURE = [150, 156, 162];
 const KIND = { artery: STRUCTURE.artery, vein: STRUCTURE.vein, aorta: ORGAN_COLOURS.great_aorta, vena: ORGAN_COLOURS.great_svc, heart: ORGAN_COLOURS.heart_right_ventricle };
@@ -124,6 +124,7 @@ export function createCut(box, { cut, onPick, onLevel }) {
     const steps = Math.trunc(rolled / 25);
     if (steps) { rolled -= steps * 25; go(k - steps); }
   }, { passive: false });
+  upIsUp(slider);
   slider.oninput = () => go(cut.count - 1 - Number(slider.value));
   for (const i of box.querySelectorAll('fieldset input')) i.onchange = render;
   new ResizeObserver(draw).observe(canvas);

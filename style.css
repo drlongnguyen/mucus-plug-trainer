@@ -107,7 +107,8 @@ td.weak::after { content: "  " attr(data-weak); font-size: 13px; }
 .pane { position: relative; min-width: 0; min-height: 0; background: #000; overflow: hidden; }
 .pane[data-plane=axial] { grid-row: 1 / -1; }
 .pane canvas { position: absolute; inset: 0 0 26px; width: 100%; height: calc(100% - 26px); cursor: crosshair; touch-action: none; }
-.pane input { position: absolute; left: 8px; right: 8px; bottom: 3px; width: calc(100% - 16px); margin: 0; accent-color: #78c8ff; }
+.pane .level { position: absolute; left: 9px; right: 9px; bottom: 3px; display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 12px; line-height: 20px; }
+.pane .level input { flex: 1; min-width: 0; margin: 0; accent-color: #78c8ff; }
 .plane, .edge { position: absolute; pointer-events: none; color: #c9d2d8; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .plane { left: 8px; top: 5px; font-size: 13px; }
 .edge { font-weight: 650; }

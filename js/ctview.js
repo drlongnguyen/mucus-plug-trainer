@@ -1,6 +1,6 @@
 // Three linked CT slices on canvases: scroll, pan, zoom, place the cross, draw marks.
 import { PLANES, WINDOWS, scale, toScreen, toVoxel } from './volume.js';
-import { el } from './dom.js';
+import { el, upIsUp } from './dom.js';
 import { t } from './i18n.js';
 
 const CLICK_MOVE = 5;      // pixels; more than this is a pan, not a click
@@ -15,7 +15,9 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
     const slider = el('input', { type: 'range', min: 0, step: 1 });
     slider.setAttribute('aria-label', t(`${p.label} slice number`));
     const node = el('div', { className: 'pane' }, canvas, el('span', { className: 'plane', textContent: t(p.label) }),
-      ...p.sides.map((edge, i) => el('span', { className: `edge e${i}`, textContent: edge })), slider);
+      ...p.sides.map((edge, i) => el('span', { className: `edge e${i}`, textContent: edge })),
+      el('label', { className: 'level' }, el('span', { textContent: t(p.ends[0]) }), slider, el('span', { textContent: t(p.ends[1]) })));
+    if (p.down) upIsUp(slider);
     node.dataset.plane = plane;
     box.append(node);
     const pane = { plane, p, canvas, slider, view: { w: 1, h: 1, zoom: 1, centre: [0, 0, 0] }, picture: document.createElement('canvas'), drawn: '' };
@@ -24,6 +26,8 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
     return pane;
   });
 
+  /** Slice number to place on the slider, and back. */
+  const place = (p, n) => (p.down ? scan.meta.size[p.axis] - 1 - n : n);
   const clamp = v => v.map((x, i) => Math.min(Math.max(x, 0), scan.meta.size[i] - 1));
   function moveTo(voxel, { centre = false } = {}) {
     cross = clamp(voxel);
@@ -58,7 +62,7 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
       wheel -= n * WHEEL_STEP;
       if (n) scroll(pane, p.axis === 2 ? -n : n); // down the wheel: towards the feet
     }, { passive: false });
-    slider.addEventListener('input', () => { const v = [...cross]; v[p.axis] = Number(slider.value); moveTo(v); });
+    slider.addEventListener('input', () => { const v = [...cross]; v[p.axis] = place(p, Number(slider.value)); moveTo(v); });
     canvas.addEventListener('keydown', e => {
       if (e.key === 'Enter' && scan) { e.preventDefault(); onEnter(); return; }
       const n = { ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
@@ -106,7 +110,7 @@ export function createCtView(box, { onMove, onEnter = () => {} }) {
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     const index = Math.round(cross[p.axis]);
     slider.max = scan.meta.size[p.axis] - 1;
-    slider.value = index;
+    slider.value = place(p, index);
 
     const key = `${index} ${look.window} ${Boolean(look.fill)} ${look.outlineKey ?? ''}`;
     if (pane.drawn !== key) {
