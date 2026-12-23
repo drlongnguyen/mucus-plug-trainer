@@ -1,4 +1,4 @@
-import { SEGMENTS, LOBES, TEXT_CHECKED, byId, label, segmentId, segmentLabel, siblings, vesselLabel } from './segments.js';
+import { SEGMENTS, LOBES, TEXT_CHECKED, beyond, branches, bronchus, byId, label, segmentId, segmentLabel, siblings, vesselLabel, wayBack } from './segments.js';
 import { pickNext, makeAnswer, stats } from './quiz.js';
 import { createStore, browserFetch } from './store.js';
 import { createScene } from './scene.js';
@@ -17,32 +17,49 @@ const store = createStore({ onChange: showUnsaved, ...(online && { fetch: browse
   getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }) }) });
 const choice = name => $(`input[name=${name}]:checked`).value;
 
-// ---- Explore
+// ---- Explore. `selected` is a segment (RB4) or a large bronchus (middle_lobe).
+const nameOf = id => bronchus(id)?.name ?? label(id);
+const toggle = id => select(id === selected ? null : id);
+const links = (id, ids, text) => el('dd', { id, className: 'near' }, ...ids.map(n => el('button', { textContent: text(n), onclick: () => select(n) })));
+const row = (title, text) => (text ? [el('dt', { textContent: title }), el('dd', { textContent: text })] : []);
+const arises = (from, how) => (from ? [el('dt', { textContent: 'Arises from' }), el('dd', { id: 'from', className: 'near' }, el('button', { textContent: nameOf(from), onclick: () => select(from) }), how ? el('span', { textContent: how }) : '')] : []);
+const footnotes = (title, sources) => [el('p', { className: 'check' }, `${title}: `, ...sources.flatMap((x, i) => [i ? '; ' : '', el('a', { href: x.url, target: '_blank', rel: 'noopener', textContent: x.text })]), '.'),
+  el('p', { className: 'check', textContent: TEXT_CHECKED ? `Text checked by ${TEXT_CHECKED}.` : 'Draft text, not yet checked by a radiologist.' })];
+
 function select(id) {
   selected = id;
-  if (id && view && view.side !== 'both' && view.side !== byId(id).side) { $(`input[name=side][value=${byId(id).side}]`).checked = true; setSide(); }
+  const side = id && (bronchus(id) ?? byId(id)).side;
+  if (id && view && view.side !== 'both' && view.side !== side) { $(`input[name=side][value=${side || 'both'}]`).checked = true; setSide(); }
   for (const b of $('#list').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === id);
   if (!id) {
-    $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch or a lung segment, or choose a segment below. Drag to rotate, scroll to zoom. Click the background, or the same segment again, to see everything in colour.' }),
+    $('#card').replaceChildren(el('p', { className: 'hint', textContent: 'Click a branch or a lung segment, or choose one below. Drag to rotate, scroll to zoom. Click the background, or the same branch again, to see everything in colour.' }),
       el('p', { className: 'check', textContent: 'This trainer uses the score with 18 segments: on the left, S1 and S2 count as one (S1+2), and so do S7 and S8 (S7+8). Some published scores count 20.' }));
+  } else if (bronchus(id)) {
+    const b = bronchus(id), all = beyond(id).filter(byId).map(segmentId);
+    const lobe = LOBES.find(l => l.id === b.lobe)?.name;
+    $('#card').replaceChildren(
+      el('h2', {}, el('b', { textContent: b.name })),
+      el('p', { className: 'supplies', textContent: `${lobe ? `${lobe}. ` : ''}Supplies ${id === 'trachea' ? 'both lungs' : all.length > 9 ? 'the whole right lung' : id === 'left_main' ? 'the whole left lung' : all.join(', ')}.` }),
+      el('dl', {}, ...arises(b.from),
+        el('dt', { textContent: 'Divides into' }), links('into', branches(id), nameOf),
+        ...row('How it runs', b.course), ...row('On horizontal CT slices', b.ct), ...row('Usual size', b.size), ...row('If it is blocked', b.blocked),
+        ...row('Common variants', b.variants), ...row('About this 3D model', b.model)),
+      ...footnotes('Sources', b.sources));
   } else {
     const s = byId(id);
-    const links = (id, ids, text) => el('dd', { id, className: 'near' }, ...ids.map(n => el('button', { textContent: text(n), onclick: () => select(n) })));
     const family = siblings(id);
     $('#card').replaceChildren(
       el('h2', {}, el('b', { textContent: s.id }), ` ${s.name}`),
       el('p', { className: 'supplies', textContent: `Bronchus ${s.id} supplies segment ${segmentId(s.id)}.` }),
       el('dl', {},
         el('dt', { textContent: 'Lobe' }), el('dd', { textContent: LOBES.find(l => l.id === s.lobe).name }),
-        el('dt', { textContent: 'Arises from' }), el('dd', { textContent: s.parent }),
+        ...arises(s.from, s.how),
         el('dt', { textContent: 'Sibling bronchi (same parent)' }),
         family.length ? links('siblings', family, label) : el('dd', { id: 'siblings', textContent: 'None. It arises on its own.' }),
         el('dt', { textContent: 'Neighbouring segments (some lie across a fissure)' }),
         links('neighbours', [...s.neighbours, ...s.mayTouch], n => segmentLabel(n) + (s.mayTouch.includes(n) ? ' (contact varies)' : '')),
-        el('dt', { textContent: 'Common variants' }), el('dd', { textContent: s.variants }),
-        ...(s.model ? [el('dt', { textContent: 'About this 3D model' }), el('dd', { textContent: s.model })] : [])),
-      el('p', { className: 'check' }, 'Percentages: ', ...s.sources.flatMap((x, i) => [i ? '; ' : '', el('a', { href: x.url, target: '_blank', rel: 'noopener', textContent: x.text })]), '.'),
-      el('p', { className: 'check', textContent: TEXT_CHECKED ? `Text checked by ${TEXT_CHECKED}.` : 'Draft text, not yet checked by a radiologist.' }));
+        ...row('Common variants', s.variants), ...row('About this 3D model', s.model)),
+      ...footnotes('Percentages', s.sources));
   }
   paint();
 }
@@ -129,8 +146,9 @@ function paint() {
   if (!view) return;
   if (tab === 'explore') cut?.show(selected);
   if (tab === 'explore') {
-    view.show({ colours: 'lobe', fade: Boolean(selected),
-      marks: selected ? [{ id: selected, colour: CHOSEN, text: view.shape === 'lungs' ? segmentLabel(selected) : label(selected) }] : [] });
+    // the way back to the trachea keeps its colours; behind a large bronchus also everything it supplies
+    view.show({ colours: 'lobe', fade: Boolean(selected), keep: new Set(selected ? [...wayBack(selected), ...(bronchus(selected) ? beyond(selected) : [])] : []),
+      marks: selected ? [{ id: selected, colour: CHOSEN, text: view.shape === 'lungs' && byId(selected) ? segmentLabel(selected) : nameOf(selected) }] : [] });
   } else if (tab === 'quiz') {
     const marks = [];
     if (quiz.answered) {
@@ -211,7 +229,7 @@ const setCut = adding({ '#cutting': 'cut' }, 'horizontal cut', async (kinds, cur
   const parts = await view.parts();
   if (!current()) return;
   $('#cut').hidden = false; // it needs a size before it can draw
-  cut = createCut($('#cut'), { parts, onPick: id => select(id === selected ? null : id), onLevel: y => view.setLevel(y) });
+  cut = createCut($('#cut'), { parts, onPick: id => (id ? toggle(id) : select(null)), onLevel: y => view.setLevel(y) });
 }, kinds => {
   $('#cut').hidden = !kinds.length;
   view.setLevel(kinds.length ? cut.level() : null);
@@ -244,7 +262,8 @@ addEventListener('beforeunload', e => { if (store.unsaved) e.preventDefault(); }
 
 function onPick(hit) {
   if (tab === 'explore') { // a shared vein: each click goes to the other of its two segments
-    if (hit.kind !== 'trunk') select((hit.vessel && hit.ids.find(id => id !== selected)) || (hit.id ?? null));
+    if (hit.large) toggle(hit.large);
+    else if (hit.kind !== 'trunk') select((hit.vessel && hit.ids.find(id => id !== selected)) || (hit.id ?? null));
     return;
   }
   if (choice('mode') !== 'find' || quiz.answered) return;
@@ -276,7 +295,7 @@ async function start() {
   $('#seethrough input').oninput = e => view?.setSeeThrough(Number(e.target.value));
   $('#next').onclick = ask;
   if (online) $('footer').append(' Your quiz answers are saved only in this browser.');
-  segmentButtons($('#list'), 'all', id => select(id === selected ? null : id));
+  segmentButtons($('#list'), 'all', toggle, { large: true });
   select(null);
   try {
     await store.load();
